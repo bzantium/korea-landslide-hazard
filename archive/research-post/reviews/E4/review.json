@@ -1,0 +1,120 @@
+{
+ "gaps": [
+  {
+   "kind": "experiment",
+   "severity": "high",
+   "claim": "The IMERG Early arm is handicapped by a feature bug, and the bug confounds H3, the Early rows of the swap table and the post's \"against IMERG Early, the product LHASA runs on: +0.146 [+0.030, +0.343], +0.260 [+0.111, +0.482]\" sentence. rolling_sum() uses np.cumsum, so Early's first missing day (2016-01-13) makes acc3d NaN for every later day. As a result w_acc3d is 100% NaN and w_acc3d_pct is a constant 100.0 in every Early row. Early's model therefore runs on 6 of the 8 'same features' PARDIG gets. ari7() also counts missing days as zero rain (nan_to_num), which lowers Early's antecedent index after each of its 9 in-season gaps, including 2023-07-18. results.md says the opposite: 'nan-aware maxima so a gap is skipped rather than propagated'. Final and PARDIG are unaffected, because Final's NaN days are all after 2025-10-01.",
+   "evidence": "rain/build_window_features.py:49-63 (cumsum rolling_sum) and :66-79 (ari7 nan_to_num); results/features/windows_imerg_early.parquet: imerg_early_w_acc3d isna share 1.0, imerg_early_w_acc3d_pct min=max=100.0; imerg_final has 0.0 NaN. results/raw/cpu-20261217e/imerg_early_all.json shared_features lists w_acc3d/w_acc3d_pct for both arms. Consistent with the bug, the unfitted rule scores better on Early than on Final (det@2% 0.582 vs 0.535), while the fitted model scores worse (0.633 vs 0.713). docs/results.md:141 makes the false nan-aware claim.",
+   "action": "Make rolling_sum and ari7 NaN-aware: NaN where any day in the window is missing, or a nansum with a count, applied the same way in every arm. Then rebuild windows_imerg_early, rerun imerg_early_all, imerg_early_rm_era5 and the two robust_imerg_early runs plus write_results, and replace the Early numbers in the brief, post-draft and results.md. Add an assert in build_window_features that no feature column is all-NaN or constant.",
+   "cost": "CPU on this machine, under 1 h (daily npz already cached, no re-download)",
+   "where": "body",
+   "lens": "method",
+   "verified": true,
+   "verdict": "I confirmed this from the files. In windows_imerg_early.parquet, imerg_early_w_acc3d is 100% NaN and imerg_early_w_acc3d_pct is the constant 100.0. Final and PARDIG have no NaN in either column. The cause is the cumsum in rolling_sum (rain/build_window_features.py:48-63), which turns every day after the first missing one into NaN. ari7 also applies nan_to_num, so a missing day counts as zero rain. results.md:141 says features are 'nan-aware' and that a gap 'is skipped rather than propagated', which is false. The Early arm therefore runs on fewer working features than PARDIG. That confounds H3 and the headline +0.146 / +0.260 Early sentence in post-draft item 4 and the brief. Those Early numbers have to be rebuilt and replaced."
+  },
+  {
+   "kind": "experiment",
+   "severity": "medium",
+   "claim": "The within-block claim 'both near chance' / 'no product finds which hillside fails' has no reference point. In-block AUC is reported only for PARDIG and IMERG, not for the terrain-only baseline or any rain-free score. Neither AUC is tested against 0.5. 0.649 is well above 0.5, the PARDIG-minus-IMERG difference excludes zero, and 28% of the 190 blocks fall at or below 0.5 for PARDIG. Terrain alone already reaches 0.604 inside a window. So a reader cannot tell whether 0.649 is near chance, near terrain, or a real rain signal, and the ending ('static layers would help') rests on that missing comparison.",
+   "evidence": "docs/results.md 'Inside a storm' table: terrain-only and LHASA rule rows show '-' in the block columns; results/raw/cpu-20261217e/imerg_final_all.json views/window/B3_static_only has within_window but no within_block; per-block AUCs: PARDIG mean 0.649, median 0.674, 28.4% <= 0.5; docs/post-draft.md spine item 5 says 'both near chance'.",
+   "action": "Pass the B3 terrain-only and B1 rule scores through within_window(group='win_block') as well. Report a window-bootstrap interval on each product's in-block mean AUC minus 0.5. Reword 'near chance' to whatever those numbers support, e.g. 'weak, about as good as terrain alone' if that is what they show.",
+   "cost": "CPU, a few minutes (scores already computed in run_comparison)",
+   "where": "body",
+   "lens": "method",
+   "verified": true,
+   "verdict": "I confirmed this. In the results.md 'Inside a storm' table, the terrain-only and LHASA rule rows show '-' in both in-block columns, and no in-block AUC is tested against 0.5. Even so, post-draft item 5 says 0.649 and 0.616 are 'both near chance'. The promise's clause 'no product finds which hillside fails' rests on that wording. Terrain alone reaches 0.604 in-window, so 'near chance' says more than the data shows. The fix is cheap (minutes of CPU). It changes how that headline sentence is worded, not the main result."
+  },
+  {
+   "kind": "experiment",
+   "severity": "medium",
+   "claim": "The only defence against PARDIG having trained on CORRA for three of the five label years is the temporal view (train <=2023, test 2024-2025: det@2% 0.797 vs 0.718, PR-AUC 0.391 vs 0.103), and it is quoted with no interval. The 2024-2025 test set holds 10 windows, and two 2025 windows carry 2,637 of the 5,118 records. One storm could therefore carry the whole held-out result, and a landslide reader's first question about leakage gets a bare point estimate.",
+   "evidence": "docs/results.md 'Which IMERG, and PARDIG's training years' paragraph ('305 positives; no interval'); window counts from windows_imerg_final.parquet: 2024 8 windows/1,107 records, 2025 2 windows/2,637 records.",
+   "action": "Run paired_bootstrap over the 10 test windows on the temporal-view scores (PARDIG minus IMERG Final, all and ERA5-matched), add a leave-one-window-out range, and print both in results.md beside the sentence.",
+   "cost": "CPU, minutes",
+   "where": "repo",
+   "lens": "method",
+   "verified": true,
+   "verdict": "I confirmed this. results.md:145 quotes the temporal view as 'PARDIG 0.797 against IMERG Final 0.718 ... (305 positives; no interval)'. This view is the only answer to the overlap with CORRA training years, and a landslide reader will ask about that first. The post itself spends one sentence on it and points to results.md (post-draft:77-79). The headline does not depend on it, so this is a rigor fix in the repo: add a window bootstrap and a leave-one-window-out range. I did not re-check the per-year window and record counts."
+  },
+  {
+   "kind": "text",
+   "severity": "medium",
+   "claim": "The line 'the gain comes from the rain, not from the trees' (post-draft item 6, and hardcoded prose in write_results.py) is backed only by the detection budgets. On PR-AUC the fitted model beats the unfitted rule on all 9 rows, and the interval excludes zero on 5 of them. That includes the event-length ERA5-matched row shown in results.md itself (+0.130 [+0.010, +0.204]). The plan's E6b note says PR-AUC 'excludes zero only on IMERG- and both-matched negatives', which is stale against run cpu-20261217e.",
+   "evidence": "results/raw/cpu-20261217e/*.json, paired_bootstrap_window_view.pardig_utc_minus_B1_rule_pardig_utc.pr_auc: rm_imerg +0.126 [+0.011,+0.200], rm_both +0.136 [+0.006,+0.204], neglen_rm_era5 +0.130 [+0.010,+0.204], neglen_all_nototal +0.136 [+0.032,+0.189], neglen_rm_era5_nototal +0.108 [+0.048,+0.179]. Also docs/results.md 'With nothing fitted' table last column, docs/plan.md E6b row, docs/post-draft.md item 6, eval/write_results.py around line 262.",
+   "action": "Qualify the methods sentence everywhere as 'at a fixed alert budget the trees add nothing; on PR-AUC the model ranks somewhat better', or have write_results.py compute the sentence from the intervals. Fix the E6b row in plan.md to match cpu-20261217e.",
+   "cost": "",
+   "where": "repo",
+   "lens": "repro",
+   "verified": true,
+   "verdict": "I checked this against results/raw/cpu-20261217e and it holds. The PR-AUC of the fitted model minus the rule is positive on every distinct row. Its interval excludes zero on 5 rows: rm_imerg +0.126 [+0.011,+0.200], rm_both +0.136 [+0.006,+0.204], neglen_rm_era5 +0.130 [+0.010,+0.204], neglen_all_nototal +0.136 [+0.032,+0.189] and neglen_rm_era5_nototal +0.108 [+0.048,+0.179]. One of these, the event-length ERA5-matched row, is in the docs/results.md table right above the hardcoded sentence (eval/write_results.py lines 252-254) that says 'the gain comes from the rain, not from the trees'. The E6b row in docs/plan.md says PR-AUC excludes zero only on the IMERG- and both-matched sets, which is out of date. At det@2% every interval does include zero, so the budget half of the claim holds. The promise is about swapping the rain product, which E6c supports on its own, and this sentence is only the methods note. So the fix is a qualifier: the trees add nothing at a fixed budget but rank somewhat better on PR-AUC. That goes in results.md, write_results.py and the plan row, plus at most one clause in the post's methods sentence. It does not change a headline."
+  },
+  {
+   "kind": "text",
+   "severity": "low",
+   "claim": "The framing guard 'The PR-AUC ratios (about 3x) understate rather than overstate ... Most features enter as percentiles ... a product cannot win here by being wetter' says more than the setup shows. Four of the eight shared features are raw millimetres (w_acc1d, w_acc3d, w_ari7, w_total). A tree model is invariant to a monotone rescaling of each product anyway, and no run isolates the direction of any bias. The 'understate' direction is asserted, not measured.",
+   "evidence": "docs/post-draft.md 'The framing' third bullet; shared_features in results/raw/cpu-20261217e/imerg_final_all.json (4 raw, 4 _pct); eval/run_comparison.py fit_predict uses HistGradientBoosting with monotone constraints.",
+   "action": "Drop the 'understate' claim, or back it with a pct-only rerun (drop_features of the four raw columns) and quote that difference. Otherwise say only that a uniform wet bias cannot change a tree's ranking.",
+   "cost": "CPU, about 10 minutes if the pct-only rerun is chosen",
+   "where": "repo",
+   "lens": "method",
+   "verified": false
+  },
+  {
+   "kind": "text",
+   "severity": "low",
+   "claim": "Post-draft item 5 calls the in-block AUCs 'both near chance' (0.649 PARDIG, 0.616 IMERG Final). The generated page says only 'both are weak', and E5c's interval on the in-block difference excludes zero (+0.033 [+0.005, +0.066]). An AUC of 0.65 is well above 0.5, so 'near chance' says more than the data.",
+   "evidence": "docs/post-draft.md item 5. docs/results.md 'Inside a storm' table and E5c table (in block, 190 groups).",
+   "action": "Use the results.md wording ('weak; PARDIG measurably but not usefully better at picking the cell') in the draft.",
+   "cost": "",
+   "where": "repo",
+   "lens": "repro",
+   "verified": false
+  },
+  {
+   "kind": "code",
+   "severity": "low",
+   "claim": "The provenance note in imerg_early_daily_meta.json is false. It was copied from Final: it says the 75 missing Early days are 'not published yet' and 'outside every labelled window and the June-September percentile base'. Recomputed from the npz: 21 of them fall in June-September of 2016-2025 (the 1,220-day percentile base), and 2023-07-18 falls inside the largest window. results.md correctly says 9 days in the label years. Plan E15's planned footnote, '9 of about 1,220 June-September days', mixes two denominators: it should be 9 of the label-year days, or 21 of 1,220.",
+   "evidence": "rain/extract_imerg.py lines 246-248 hardcode the 'IMERG Final runs about three and a half months behind' note for both products. Recompute: np.isnan(acc1d_mm).all(axis=(0,1)) on results/features/imerg_early_daily.npz gives 75 days, 21 in Jun-Sep, 9 in Jun-Sep 2021-2025, one in window 2023-07-09..2023-07-19. docs/plan.md E15 row.",
+   "action": "Make the note in extract_imerg.py specific to each product. Correct the committed Early meta, or regenerate it without a network pull by recounting from the npz. Word the E15 footnote as '9 days in June-September of the label years (21 of the 1,220-day percentile base)'.",
+   "cost": "",
+   "where": "repo",
+   "lens": "repro",
+   "verified": false
+  },
+  {
+   "kind": "code",
+   "severity": "low",
+   "claim": "Two places in results.md trace to files that carry no git sha or run tag: the evaluation-set table (4,928 of 5,118, 762 positive cell-windows, geocoding error) and the Inputs table (wall times, routes, USD). They read results/labels/acceptance.json and results/features/*_meta.json, which have no _meta block, so they cannot be tied to a commit through env.tsv. The rest of the page is fine: rebuilt window features for imerg_final, pardig_utc and imerg_early are byte-identical. Separately, results/raw/cpu-20261217/ is a partial, stale run directory with no row in results/env.tsv.",
+   "evidence": "results/labels/acceptance.json, labels_summary.json and geocode_summary.json: no _meta key. features/*_meta.json: no git_sha. results/env.tsv lists only cpu-20261217c and cpu-20261217e. results/raw/cpu-20261217/ has no era5_all or forecast_fgn files. eval/write_results.py lines 94 and 379-391.",
+   "action": "In the README or the results.md header, state that labels and features are upstream inputs, pinned by the commit that added them (a4474ee, e1a7e67), or write a _meta block when they are rebuilt. Delete results/raw/cpu-20261217/, or add a note that it predates env.tsv.",
+   "cost": "",
+   "where": "repo",
+   "lens": "repro",
+   "verified": false
+  },
+  {
+   "kind": "scope",
+   "severity": "low",
+   "claim": "The second framing guard leans on a millimetre anecdote (PARDIG read 147.5 mm where ERA5 read 20.6). It is a side comparison of PARDIG and ERA5 that no promise sentence needs, and no file in results/ backs it: the only hit for 147.5 is post-draft.md itself.",
+   "evidence": "docs/post-draft.md:62-63; `grep -rn 147.5 docs results` matches only post-draft.md",
+   "action": "Cut the 147.5/20.6 example from the guard and keep the sentence that the products are estimates against estimates and the AWS gauge network was not used. Do not run anything to source the number.",
+   "cost": "",
+   "where": "repo",
+   "lens": "scope",
+   "verified": false
+  },
+  {
+   "kind": "scope",
+   "severity": "low",
+   "claim": "Every plan row is done or parked, and round 2 (E1c, E5c) only sharpened one supporting clause. T3 is parked but still has its own 'must survive editing' line about WeatherNext and TIGGE terms, which the body no longer needs. Further runs in this stage would not change a post sentence.",
+   "evidence": "docs/plan.md: no row has status open; journal round 5 'No question for the owner from this round'; scripts/run_all.sh:61-70 runs the forecast arm; docs/post-draft.md:90-91 lead-time line",
+   "action": "Close the experiments stage after this review and send new run requests to notes.md 'Parked threads' unless they would flip a primary-row sign. Fold the lead-time terms line into the parked section of results.md or the one ending sentence that links it. Keep the forecast arm in run_all.sh.",
+   "cost": "",
+   "where": "repo",
+   "lens": "scope",
+   "verified": false
+  }
+ ],
+ "dropped": 0,
+ "unverified": 0
+}

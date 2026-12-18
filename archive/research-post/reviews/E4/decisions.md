@@ -1,0 +1,20 @@
+# Experiment review E4: decisions
+
+Experiment round 2 of Phase 2 (step `exp-review-2`), reviewing run tag cpu-20261217e. 10 gaps:
+1 high, 3 medium, 6 low (6 lows unverified); none refuted, none dropped. Ledger ids E4-1 to E4-10
+in `docs/ledger.md`, in the order of `review.json`. Fixes ran as cpu-20261217f (commit f108336,
+19.4 min wall, this machine's CPU, USD 0).
+
+- **E4-1 (high, experiment, body): fixed and rerun now (plan E21).** A code bug, not a new experiment: it made a body number wrong, and the fix is inside the cap (CPU, under 0.5 h). `rolling_sum`, `ari7` and the percentile base now handle a missing day locally, with an assert against all-NaN or constant feature columns; only IMERG Early's window features change, the others are byte-identical, and every non-Early number in cpu-20261217f equals cpu-20261217e. H3 holds: all negatives +0.168 [+0.030, +0.264], ERA5-matched +0.239 [+0.094, +0.394] (were +0.146, +0.260); E1c rule holds on all Early differences. Brief, plan, post-draft and results.md carry the new numbers.
+- **E4-2 (medium, experiment, body): run now (plan E5d).** Minutes of CPU, and it decides the wording of a promise clause. In-block AUC: PARDIG 0.649 [0.609, 0.684], IMERG Final 0.616 [0.580, 0.647], terrain alone 0.586 [0.549, 0.620]; PARDIG minus terrain +0.063 [+0.032, +0.091], IMERG Final +0.029 [-0.011, +0.066]. "Near chance" is gone everywhere; the clause becomes "weak, above chance, PARDIG measurably but not usefully better at picking the cell". Not a promise change: "no product finds which hillside fails" still holds as "finds" (0.65 AUC, 0.29 of the in-block detection ceiling), and the draft words it as "picks out ... well". Flagged for Gate B in case the owner wants the clause softened.
+- **E4-3 (medium, experiment, repo): run now (plan E8b).** Minutes of CPU. Temporal view, all negatives: PR-AUC +0.288 [+0.025, +0.384] excludes zero and stays positive with any test window left out; det@1% +0.295 [-0.033, +0.453] and det@2% +0.079 [-0.033, +0.373] include zero. Printed in results.md; post-draft says "favours PARDIG, too few storms to be sure except on PR-AUC".
+- **E4-4 (medium, text, repo): fixed now.** `write_results.py` computes the model-vs-rule sentence from the intervals (0 of 6 at det@2%; PR-AUC ahead on every row, excludes zero on 5 of 9 sets); plan E6b row, brief H5 and post-draft item 6 say "no gain at a fixed budget, somewhat better ranking on PR-AUC".
+- **E4-5 (low, text, repo, unverified): fixed in the post-draft, no rerun.** The "understate" claim is dropped; the guard says only that a uniform wet bias cannot move a tree's ranking. The pct-only rerun would not change a post sentence.
+- **E4-6 (low, text, repo, unverified): fixed in the post-draft.** Same as E4-2's wording.
+- **E4-7 (low, code, repo, unverified): fixed now.** `extract_imerg.py` counts its missing-day note per product; the committed Early meta is recounted from the npz (75 days, 21 in June-September, 9 in the label years) without a network pull; the E15 footnote reads "9 days in June-September of the label years (21 of the 1,220-day percentile base)".
+- **E4-8 (low, code, repo, unverified): fixed now.** results.md states that labels and daily inputs are upstream inputs pinned by commits a4474ee and e1a7e67; `results/raw/cpu-20261217/README.md` says the directory predates `env.tsv` and is kept for the plan's citations (E19 reproduced it exactly), rather than deleting files the plan cites.
+- **E4-9 (low, scope, repo, unverified): accepted.** The 147.5/20.6 mm anecdote is cut from the post-draft; the no-gauge sentence stays.
+- **E4-10 (low, scope, repo, unverified): accepted.** The experiments stage closes with this round; the WeatherNext/TIGGE terms line moves out of "must survive editing" and travels with the parked forecast thread; the forecast arm stays in `run_all.sh`.
+
+Net: no change to the promise, the cap or the hardware; the main claim is not false. No high gap
+and no medium `body` gap is left open, and this was experiment round 2 of 2, so Phase 2 is done.

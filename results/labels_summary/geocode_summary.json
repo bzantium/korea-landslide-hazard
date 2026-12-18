@@ -1,0 +1,47 @@
+{
+ "rows": 5118,
+ "matched": 4928,
+ "matched_pct": 96.3,
+ "by_source": {
+  "osm_ri": 4835,
+  "unmatched": 190,
+  "kostat_emd": 93
+ },
+ "in_box": 4928,
+ "osm_nodes_total": 16150,
+ "osm_nodes_outside_kr": 818,
+ "loc_err_km": {
+  "median": 1.38,
+  "p90": 2.3,
+  "max": 18.97
+ },
+ "distinct_positive_cells": 533,
+ "distinct_cell_windows": 760,
+ "windows_with_a_positive": 24,
+ "landslides_placed": 4928,
+ "cell_window_landslide_counts": {
+  "median": 2.0,
+  "max": 259
+ },
+ "sources": {
+  "osm": {
+   "url": "https://overpass-api.de/api/interpreter",
+   "query": "[out:json][timeout:550][date:\"2026-12-17T08:02:43Z\"];node[\"place\"][\"name\"~\"리$\"](33.0,124.5,38.65,131.1);out body;",
+   "snapshot": "2026-12-17T08:02:43Z",
+   "licence": "ODbL 1.0",
+   "attribution": "(c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright"
+  },
+  "kostat": {
+   "url": "https://raw.githubusercontent.com/southkorea/southkorea-maps/fe65e05e549d04083e52f380a7e9166a8ea0a01e/kostat/2018/json/skorea-submunicipalities-2018-geo.json",
+   "url_sgg": "https://raw.githubusercontent.com/southkorea/southkorea-maps/fe65e05e549d04083e52f380a7e9166a8ea0a01e/kostat/2018/json/skorea-municipalities-2018-geo.json",
+   "commit": "fe65e05e549d04083e52f380a7e9166a8ea0a01e",
+   "sha256": {
+    "kostat_emd_2018.geojson": "4debfe9998050a718f63e8b69647d8b04e344bbb6feeec2dd6ff1f34c0646c53",
+    "kostat_sgg_2018.geojson": "14c174c880d45c3c62aa97d9d4fc0d8605f0999560a4b70096567a8eb77f2ca9"
+   },
+   "licence": "KOGL type 1 (출처표시)",
+   "attribution": "통계청 통계지리정보서비스 SGIS 센서스용 행정구역경계 2018, 공공누리 제1유형"
+  }
+ },
+ "note": "geocoding error is reported, not hidden: an osm_ri record gets its 읍면동 polygon radius divided by the square root of the number of 리 in it, a kostat_emd record gets the 읍면동 radius itself. A PARDIG cell is about 9 km across."
+}

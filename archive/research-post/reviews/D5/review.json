@@ -1,0 +1,166 @@
+{
+ "gaps": [
+  {
+   "kind": "code",
+   "severity": "high",
+   "claim": "The post's closing link points to the repo's #reproduce anchor, but the README has no Reproduce section (its commands are under \"## Running it\", so the anchor is #running-it). Two of the commands there also fail as written. The list also leaves out extraction steps the headline rows depend on, so the README does not \"rerun every number\" as the post says.",
+   "evidence": "Post: \"[the repo](https://github.com/bzantium/korea-landslide-hazard#reproduce)\". README.md headings: no Reproduce. README L53 `python labels/load_kfs_csv.py --csv <file>`, but load_kfs_csv.py L100 takes `csv` as a positional argument, so argparse errors. README L59 `build_window_features.py --daily ... --tag pardig` leaves out `--labels`, which is required (build_window_features.py L122). No `extract_pardig.py --day-convention utc` step, although every IMERG row uses pardig_utc (scripts/run_all.sh). No `extract_imerg.py --product early`. Window features are built only for pardig.",
+   "action": "Rename the README section to \"Reproduce\", or point the post link at the existing anchor. Fix the two commands: pass the CSV as a positional argument and add `--labels labels/raw/kfs_15125006.parquet`. Add the pardig UTC, IMERG Early and per-product window-feature steps, or say that results/features/ is committed and that run_all.sh only needs the label parquet. Run the block as written from a clean clone.",
+   "cost": "",
+   "where": "repo",
+   "lens": "craft",
+   "verified": true,
+   "verdict": "Confirmed. The README has no Reproduce heading (the commands sit under '## Running it'), so the post's #reproduce anchor is dead. load_kfs_csv.py L100 declares csv as a positional argument, so the README's `--csv` call fails. rain/build_window_features.py L122 requires --labels, which the README call leaves out. The README also has no extract_pardig --day-convention utc step, no IMERG Early extraction and no per-product window builds, although run_all.sh uses pardig_utc and imerg_early. That mitigates, but does not fix: results/features/ (pardig_utc, imerg_early, all windows_*.parquet) is committed, and run_all.sh says it skips extraction. So the evaluations do rerun, but the README never says the committed features are the starting point. A broken command and a dead link both meet the rubric's high bar. The fix goes in the README, plus a link-anchor change in the post, and leaves the post's claims as they are."
+  },
+  {
+   "kind": "experiment",
+   "severity": "medium",
+   "claim": "The post blames the weak in-block ranking on rain resolution alone (\"That is the limit of the instrument, not of PARDIG\") and never rules out label-position noise. Records are placed at village centres with a median estimated radius of 1.38 km and a max of 18.97 km. At that offset a rough edge-crossing estimate (about 16r/(3*pi*L), roughly 0.25 for r=1.4 km and L=9 km) puts something like a quarter of records in a neighbouring cell, and neighbouring cells are exactly the in-block negatives. The repo's own real-position COOLR probe gives a same-tile AUC of 0.778 (1-day raw) and 0.854 (peak-1h percentile). Both are above the 0.649 in-block AUC from village-centroid labels, so the probe does not clearly say \"the same thing\".",
+   "evidence": "Post, 'Which storm, not which hillside', paras 4-5. results/labels/geocode_summary.json loc_err_km median 1.38, p90 2.31, max 18.97. results/probe/p6_discrimination.json: acc1d_mm:raw_mm:same_tile_neg 0.778, peak1h_mm_h:pctile_own:same_tile_neg 0.854, acc3d/acc7d same_tile 0.26-0.54; n_pos_cells 10, PARDIG only, one day. results.md in-block PARDIG 0.649 [0.609, 0.684].",
+   "action": "Re-score in-block AUC on positives whose loc_err_km is small, or whose village centre sits at least 2 km from a cell edge. Or displace labels by their loc_err and see how far in-block AUC drops. Then change the post's sentence to \"the limit of the instrument and of village-centre labels\". The COOLR line should say 10 cells on one day, mixed by window length.",
+   "cost": "CPU desktop, about 1 hour",
+   "where": "repo",
+   "lens": "facts",
+   "verified": true,
+   "verdict": "The files confirm the gap. The post (lines 133-138) puts the weak in-block AUC down to rain resolution alone and never mentions label position noise. geocode_summary.json gives a median loc_err of 1.38 km, p90 2.31 km and max 18.97 km against a cell about 9 km across. A simple edge-crossing estimate (about 4r/(pi*L), roughly 0.2) puts something like a fifth to a quarter of positives in the wrong cell, and those neighbouring cells are exactly the in-block negatives. That noise lowers in-block AUC for every product. The COOLR probe uses true point positions and gets same-tile AUCs of 0.778 to 0.854 at 1 day and peak 1 h, above the 0.649 from village-centre labels. That cuts against 'I saw the same thing' and hints that labels cost some of the gap. The probe is also thin: 10 positive cells on one day, and its 3-day and 7-day same-tile AUCs are 0.26 to 0.54. The headline promise still stands, because no product resolves which hillside fails and label noise hits every product equally, so the PARDIG-vs-IMERG ordering is unaffected. The fix is a cheap repo check (re-score on low-loc_err positives or ones far from a cell edge) plus one hedged sentence naming the village-centre labels and qualifying the COOLR line. Medium, repo."
+  },
+  {
+   "kind": "text",
+   "severity": "medium",
+   "claim": "\"On PR-AUC the model is ahead, clearly so on 5 of the 9 negative sets I ran\" is selective: it counts side rows and no-window-total rows. On the two negative sets the post actually shows, the model-minus-rule PR-AUC interval includes zero: all negatives +0.083 [-0.032, +0.164], ERA5-matched +0.097 [-0.021, +0.180]. Only 1 of the primary/check rows clears zero (event-length ERA5-matched); the other four of the five are IMERG- or PARDIG-matched side rows (one superseded) and no-window-total.",
+   "evidence": "docs/results.md L99-107 'With nothing fitted' table: 'the interval excludes zero on 1 (on 5 of all 9 negative sets in the run, side and no-window-total rows included)'. eval/write_results.py lines 264-285 count all imerg_final rows, superseded rm_pardig included.",
+   "action": "Say the model's PR-AUC edge over the rule is not clear of noise on the negative sets in the post (+0.083 [-0.032, +0.164] on all negatives), or name the 5 sets and note 4 are side checks, or drop the clause.",
+   "cost": "",
+   "where": "repo",
+   "lens": "facts, craft",
+   "verified": true,
+   "verdict": "Confirmed by results.md L99-107: on the post's own primary/rain-matched rows, model-minus-rule PR-AUC is +0.083 [-0.032, +0.164] and +0.097 [-0.021, +0.180]. Only 1 of 6 main rows clears zero. The '5 of 9' count includes side and no-window-total sets the post never names, so 'clearly so' says more than the data. It sits in the method note, not the headline (the swap promise doesn't depend on model vs rule), so the fix is one clause in that note: say the PR-AUC edge is not clear of noise on the sets shown."
+  },
+  {
+   "kind": "text",
+   "severity": "medium",
+   "claim": "The supporting sentence \"On a separate set of 159 mapped landslides ... I saw the same thing\" overstates the sample. The 159 COOLR points fall in only 10 positive cells on one day (2023-07-15), with PARDIG only, in an early probe outside the run tag. Its neighbour AUC drops to 0.26 at 7 days, below chance. The post's own block AUC stays above 0.5, so this is not \"the same thing\".",
+   "evidence": "results/probe/p6_discrimination.json: n_coolr_points 159, n_pos_cells 10, n_neg_same_tile 90; acc7d pctile_own same_tile_neg 0.259, far_neg 0.881. figures/make_figures.py L301-305. Post section \"Which storm, not which hillside\", last paragraph.",
+   "action": "Say \"10 landslide cells from 159 mapped points on one 2023 storm\" and \"a one-day probe\", or cut the sentence.",
+   "cost": "",
+   "where": "repo",
+   "lens": "craft",
+   "verified": true,
+   "verdict": "p6_discrimination.json confirms 159 points fall into only 10 positive cells on one day (2023-07-15). The post's 'far vs neighbour' contrast does hold: 1-day AUC is about 0.92 far against 0.78 same-tile. But same-tile AUC ranges from 0.26 to 0.85 across features, and '159 mapped landslides' makes the sample sound bigger than it is. Fix by rewording the one sentence (10 cells, one storm day, a probe). It is a supporting aside, not the headline."
+  },
+  {
+   "kind": "text",
+   "severity": "medium",
+   "claim": "The post never says how many negative sets there are. Line 101 counts \"four negative sets\", but the figure's four bars are two negative sets (all, rain-matched) against two comparators (IMERG Final, IMERG Early). Line 164 then mentions \"9 negative sets I ran\". The TL;DR's \"every set of non-landslide days I tested\" depends on that count, and a reader cannot reconcile 2, 4 and 9.",
+   "evidence": "_posts/2026-12-23-korea-landslide-hazard.md:101 \"Over the four negative sets and four metrics, 15 of 16 intervals clear zero\"; :95 figure alt text; :164 \"clearly so on 5 of the 9 negative sets I ran\"; :25-26 TL;DR",
+   "action": "At line 101, write \"two negative sets against two IMERG versions (four comparisons)\". At line 164, either drop the 9 or say in one clause what the other sets are, so the TL;DR's \"every set\" points to a number the reader has seen.",
+   "cost": "",
+   "where": "body",
+   "lens": "reader",
+   "verified": true,
+   "verdict": "Line 101 and the figure alt text say 'four negative sets', but the figure shows two negative sets (all, ERA5-matched) against two IMERG versions. Line 164 then says '9 negative sets'. The TL;DR's 'every set of non-landslide days I tested' rests on this count, so the reader cannot tell what 'every' covers. The fix changes the main evidence sentence and the alt text: two sets x two comparators = four comparisons, 16 intervals. The count of 16 itself is right."
+  },
+  {
+   "kind": "text",
+   "severity": "low",
+   "claim": "Robustness checks are spread through the story instead of sitting once in the \"How it was measured\" note: a jackknife/fold-seed paragraph (lines 81-84), an event-length/unfitted-rule paragraph (lines 104-109), and the model-vs-rule tie in the note (161-164). The brief allows one combined sentence with a repo link.",
+   "evidence": "Draft lines 81-84, 104-109, 161-164. brief.md Structure, evidence row: \"one combined sentence with a repo link for event-length negatives (E13b) and the unfitted v1 rule\".",
+   "action": "Cut the paragraphs at lines 81-84 and 104-109. In the \"How it was measured\" paragraph, add one sentence: the gains survive dropping any single storm, five fold seeds, event-length negatives and LHASA's unfitted rule, with numbers in results.md.",
+   "cost": "",
+   "where": "repo",
+   "lens": "scope",
+   "verified": true,
+   "verdict": "Partly real. The brief asks for one combined sentence on event-length negatives plus the unfitted rule. Lines 104-109 run four sentences, so a small trim is fair. The jackknife/fold-seed paragraph (81-84) should stay: it answers the obvious reader question raised by two storms holding 3,548 records, and cutting it would leave a confound unanswered. The model-vs-rule tie in the method note is what the brief's ending row asks for. Nothing takes a large share of the post."
+  },
+  {
+   "kind": "text",
+   "severity": "low",
+   "claim": "The robustness sentence \"Leaving out each of the 24 storms in turn ... keeps all four gains above zero, the 2% one included\" misleads twice. It reads as a refit without each storm, but it is a no-refit jackknife (the dropped storm still trains the models scoring other folds). And right after the post said the 2% gain is within noise, it reads as if the 2% interval now clears zero, when only the point estimates stay positive.",
+   "evidence": "results.md E1c: 'leaving out each event window in turn from the scored set (jackknife, no refit)'. _posts/2026-12-23-korea-landslide-hazard.md:75-79 (2% interval includes zero) against :82-84.",
+   "action": "Say \"dropping each storm from the scoring keeps every point estimate positive\". Optionally refit with July 2024 and July 2025 removed from training as a repo check.",
+   "cost": "",
+   "where": "repo",
+   "lens": "facts, reader",
+   "verified": false
+  },
+  {
+   "kind": "text",
+   "severity": "low",
+   "claim": "The ending wanders and the last section carries several jobs under a role heading (\"What would help next\"). After the clear closing (lines 142-148) come limits, a methods recap, the model-vs-rule tie, and a WeatherNext 2 vs ENS case study the body never mentioned, announced only to say it \"stays out of this post\". The post ends on a license line. style.md puts the method note once in the setup and leaves meta out.",
+   "evidence": "_posts/2026-12-23-korea-landslide-hazard.md:150-171, especially :165-167. style.md \"Numbers and verification\" and \"Leave out\"; structure.md \"Headings\".",
+   "action": "Drop the WeatherNext 2 sentence. Move the one-line method note into the \"5,118 records, 24 storms\" setup (or before the closing), so the post ends on the drop-in recommendation and what finer scale needs. Give the closing a content heading, e.g. \"Rain finer than 9 km, and real slide positions\".",
+   "cost": "",
+   "where": "body",
+   "lens": "reader, craft",
+   "verified": false
+  },
+  {
+   "kind": "text",
+   "severity": "low",
+   "claim": "The LHASA fixed-rule result (+0.261 at 2%) gives no negative set and no IMERG version. The model-versus-rule tie only appears later in the methods paragraph, so a reader wonders why a fitted model was used at all.",
+   "evidence": "_posts/2026-12-23-korea-landslide-hazard.md:106-109; :163-164",
+   "action": "Name the set and comparator behind +0.261. Move the one-sentence tie next to it and cut it from the methods paragraph.",
+   "cost": "",
+   "where": "body",
+   "lens": "reader",
+   "verified": false
+  },
+  {
+   "kind": "text",
+   "severity": "low",
+   "claim": "The model-vs-rule question (H5) is out of scope per the brief, yet the draft covers it twice: \"the gain does not need the trees\" (107-109) and the tie with its interval plus the PR-AUC count over 9 negative sets (162-164). Neither changes the swap claim.",
+   "evidence": "Draft lines 107-109 and 162-164. brief.md \"Out of scope: ... machine learning against threshold rules as a general claim\".",
+   "action": "Keep at most the clause that the swap gain also holds for LHASA's unfitted rule, folded into the robustness sentence. Drop the model-minus-rule tie and the \"5 of the 9\" sentence; they stay in results.md.",
+   "cost": "",
+   "where": "repo",
+   "lens": "scope",
+   "verified": false
+  },
+  {
+   "kind": "text",
+   "severity": "low",
+   "claim": "The title, description and lead say neither product finds \"which hillside\". The finest unit measured is a 9 km cell inside a ~50 km block, so hillside-scale skill is untestable by design, not a finding. Within blocks PARDIG is still measurably better than IMERG (+0.033 [+0.005, +0.066]) and terrain alone, which the headline smooths over.",
+   "evidence": "Post title/description and 'Which storm, not which hillside'. results.md E5c: +0.033 [+0.005, +0.066]; PARDIG minus terrain +0.063 [+0.032, +0.091].",
+   "action": "Frame the measured result as \"not which cell inside a 50 km block\". Present the hillside point as reasoning from resolution.",
+   "cost": "",
+   "where": "repo",
+   "lens": "facts",
+   "verified": false
+  },
+  {
+   "kind": "text",
+   "severity": "low",
+   "claim": "The in-block paragraph carries three paired intervals (PARDIG minus IMERG, PARDIG minus terrain, IMERG minus terrain incl. zero), verification detail behind a point the figure already makes.",
+   "evidence": "Draft lines 126-129.",
+   "action": "Keep the three AUCs, one clause \"PARDIG is still measurably ahead (+0.033)\", and the \"one time in three\" reading. Move terrain-difference intervals to results.md (already in E5d).",
+   "cost": "",
+   "where": "repo",
+   "lens": "scope",
+   "verified": false
+  },
+  {
+   "kind": "text",
+   "severity": "low",
+   "claim": "The 2% within-noise exception is stated four times: intro (25-27), a five-sentence paragraph (75-79), the negative-set section (101-102), and the swap-figure alt text. The brief gives it two sentences.",
+   "evidence": "Draft lines 26-27, 75-79, 101-102. brief.md Structure claim row and Narrative style.",
+   "action": "Keep the intro clause. Shorten 75-79 to two sentences. Delete the repeat at 101-102.",
+   "cost": "",
+   "where": "repo",
+   "lens": "scope",
+   "verified": false
+  },
+  {
+   "kind": "code",
+   "severity": "low",
+   "claim": "\"The median error this adds is about 1.4 km\" is a modelled village radius (읍면동 polygon radius / sqrt(n 리)), not a measured displacement. The note in geocode_summary.json is stale: it describes a \"1.5 km nominal village-centre offset\" while the code uses polygon radius/sqrt(n) with RI_NOMINAL_ERR_KM = 1.34.",
+   "evidence": "results/labels/geocode_summary.json 'note'. labels/geocode_ri.py lines 50, 235-249, 310-312.",
+   "action": "Regenerate geocode_summary.json so its note matches the code. In the post, say \"villages have a median radius of about 1.4 km\".",
+   "cost": "",
+   "where": "repo",
+   "lens": "facts",
+   "verified": false
+  }
+ ],
+ "dropped": 0,
+ "unverified": 0
+}

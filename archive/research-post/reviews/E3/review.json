@@ -1,0 +1,135 @@
+{
+ "gaps": [
+  {
+   "kind": "code",
+   "severity": "high",
+   "claim": "docs/results.md has not been regenerated since experiment round 1. eval/write_results.py reads only the top-level results/comparison*.json files, so none of the cpu-20261217 numbers that the brief and plan now depend on appear in it: E1b's per-metric intervals, the E2b ERA5-matched rows, E5b ceilings, E6b, E6c, E9b and E13b. The page still presents the superseded PARDIG-matched row (+0.262, and Early rain-matched +0.301) as 'the result'. It also still says the two products 'are not distinguishable' on easy negatives, which contradicts the triggered E1b rule and the promise the owner changed on 2026-12-17. docs/post-draft.md:24-30 repeats the old numbers.",
+   "evidence": "eval/write_results.py:40,130,154-159 load only comparison.json, comparison_imerg_rainmatched.json, comparison_early*.json and comparison_era5_arm.json; docs/results.md 'Is the difference real?' and 'The answer depends on what counts as a negative'; results/raw/cpu-20261217/imerg_final_rm_era5.json +0.135 [+0.053,+0.344] and imerg_early_rm_era5.json +0.260 [+0.111,+0.482] appear nowhere in results.md; plan.md E2 'superseded as the headline by E2b'",
+   "action": "Have write_results.py read results/raw/$RUN_TAG/*.json by name. Put the ERA5-matched rows in the negative-set and 'Every arm' tables, keeping the PARDIG-matched row as a labelled side row. Add E1b's PR-AUC/det@1%/det@5% intervals, the E5b ceilings, E6c, E9b and E13b. Rewrite the generated prose to match the 2026-12-17 promise, regenerate, then check every number in the post draft against the regenerated page.",
+   "cost": "",
+   "where": "repo",
+   "lens": "method, repro",
+   "verified": true,
+   "verdict": "I confirmed this one. write_results.py (lines 40, 130, 154-159) loads only the top-level results/comparison*.json files and never reads results/raw/cpu-20261217. docs/results.md was touched in d4f7f0a, but only 6 lines changed. It still has no ERA5-matched row: +0.135 [+0.053,+0.344] and Early +0.260 [+0.111,+0.482] are absent, and so are the E1b PR-AUC/det@1%/det@5% intervals. It still calls the PARDIG-matched +0.262 and Early +0.301 'the result'. Line 80 still says the products 'are not distinguishable' on easy negatives, which contradicts the promise the owner changed on 2026-12-17. post-draft.md was last changed at cc4fdda, so it still carries the pre-E1b/E2b numbers. The results page the post links to as evidence does not back the new headline, so this is high. The fix is regenerating the repo page and re-checking the draft numbers, and the brief already holds the correct headline, so it lands in the repo."
+  },
+  {
+   "kind": "code",
+   "severity": "high",
+   "claim": "The 'difference' figures mix two statistics. results.md prints the bootstrap mean_diff next to the two point values, so its rows do not add up: 0.779-0.713=0.066 but the table says +0.085; 0.635-0.358=0.277 but it says +0.262; Early 0.779-0.633=0.146 but it says +0.175. The brief and plan quote point_diff, so the same comparison appears as both +0.085 and +0.066, as +0.262 and +0.277, and ERA5-matched as +0.135 and +0.161. The gap reaches 0.047 on the both-agree arm (mean 0.330 vs point 0.377).",
+   "evidence": "eval/write_results.py:124,142,171 format b['mean_diff']; results/raw/cpu-20261217/imerg_final_all.json det@2% point_diff 0.0657 / mean_diff 0.0846; imerg_final_rm_pardig.json mean 0.262 vs point 0.277; imerg_final_rm_era5.json point 0.135 / mean 0.161; docs/brief.md:76 (+0.085) vs :78 (+0.066)",
+   "action": "Use one convention everywhere: the full-sample point difference with the percentile bootstrap interval. Apply it in write_results.py and every quoted number in the brief, plan and draft, and name it in one line in the results.md table header.",
+   "cost": "",
+   "where": "body",
+   "lens": "method, repro",
+   "verified": true,
+   "verdict": "I confirmed this one. write_results.py lines 124, 142 and 171 print b['mean_diff'], which is the bootstrap mean. run_comparison.py also stores point_diff. The raw JSONs show det@2% mean 0.085 against point 0.066, PARDIG-matched 0.262 against 0.277, ERA5-matched 0.161 against 0.135, and both-agree 0.330 against 0.377. The brief quotes +0.085 at line 76 and +0.066 at line 78 for the same comparison. plan.md E2b quotes point values while results.md shows means, so the table rows do not add up (0.779-0.713 is not +0.085). None of the conclusions flip, because the intervals are the same either way. But the headline difference numbers the post shows will change and are internally inconsistent, so this is a wrong number in a headline sentence."
+  },
+  {
+   "kind": "code",
+   "severity": "medium",
+   "claim": "Nothing in results.md traces to a run tag. results/env.tsv does not exist, and the top-level JSONs feeding every table (comparison*.json, forecast_fgn.json, forecast_ifs_ens*.json, also supplying E7 floors and E8) have no _meta block. The round-1 raw runs carry _meta but all record git_dirty true at cc4fdda; the 432 lines of eval/rain changes behind them were committed afterwards in d4f7f0a, so no check shows the committed code reproduces the quoted numbers.",
+   "evidence": "ls results/ shows no env.tsv; no '_meta' key in results/*.json; results/raw/cpu-20261217/*.json _meta git_sha cc4fddae..., git_dirty true; git diff --stat cc4fdda d4f7f0a -- eval rain scripts: 5 files, 432 insertions",
+   "action": "Add results/env.tsv (tag, git sha, dirty flag, machine, date, command). Rerun `RUN_TAG=cpu-<date> bash scripts/run_all.sh` on a clean commit, confirm point differences match to 3 decimals, cite that tag in results.md, and drop or regenerate the meta-less top-level JSONs.",
+   "cost": "local CPU, about 0.2 h",
+   "where": "repo",
+   "lens": "method, repro",
+   "verified": true,
+   "verdict": "I confirmed this one. results/env.tsv does not exist, and none of the top-level results/*.json files carry a _meta key. Those files are the ones that feed every table in results.md. Every raw cpu-20261217 JSON records git_sha cc4fdda with git_dirty true. git diff cc4fdda..d4f7f0a shows 432 insertions across eval/, rain/ and scripts/, committed after the runs. Nothing shows the committed code reproduces the numbers. This is a reproducibility and provenance check that does not change any claim, so it is medium and belongs in the repo."
+  },
+  {
+   "kind": "text",
+   "severity": "medium",
+   "claim": "The within-storm claim uses the positive-weighted within-block AUC (0.686 against 0.633). P2-2 made the unweighted mean over groups the primary metric for this kind of reading, and on that metric the values are 0.649 and 0.616. The within-block difference has no interval. The same runs show PARDIG localising much better than IMERG inside a window (in-window AUC 0.839 against 0.747; 0.341 against 0.143 of the detection ceiling). So 'no product finds which hillside fails' holds at the half-degree block and 9 km cell scale, but read as 'the swap does nothing inside a storm' it says more than the data.",
+   "evidence": "eval/write_results.py:109,111 print auc_weighted; results/raw/cpu-20261217/imerg_final_all.json within_block auc_mean 0.649/0.616, auc_weighted 0.686/0.633, within_window auc_mean 0.839/0.747; plan E5b ceiling numbers",
+   "action": "Report the unweighted within-block AUC as primary with the weighted value beside it. Add a paired window bootstrap on the within-block and within-window AUC differences. Scope the promise clause to 'which cell within a half-degree block', and add one post sentence saying PARDIG ranks cells better than IMERG across a storm's whole footprint.",
+   "cost": "",
+   "where": "body",
+   "lens": "method",
+   "verified": true,
+   "verdict": "Confirmed in the files. The within-storm table built in eval/write_results.py:109,111 prints auc_weighted. imerg_final_all.json gives within_block auc_mean 0.649 against 0.616 (weighted 0.686 against 0.633), and no bootstrap is run on within-window or within-block differences: the only paired bootstrap is on window-view det@2%. P2-2 fixed the unweighted mean as primary for E9 for the same reason (the window is the unit), so this reading is inconsistent with it. The same JSON shows PARDIG ahead of IMERG inside a window: auc_mean 0.839 against 0.747, and 0.341 against 0.143 of the detection ceiling. Brief line 42 says 'nothing localises inside a storm', and the promise says 'no product finds which hillside fails'. Those hold only at the half-degree-block scale (0.65 against 0.62, both near chance), so the headline clause says more than the data and needs scoping in the body. Reporting unweighted first and adding the paired interval is a repo-level rigor fix."
+  },
+  {
+   "kind": "text",
+   "severity": "medium",
+   "claim": "The 'operationally fair' arm treats the PARDIG 2016-2025 archive as a real-time input to compare with IMERG Early. PARDIG is a model trained on GPM CORRA, and the archive is a retrospective run whose training years probably overlap the 2021-2025 label windows, while Early was made in real time. Unless the PARDIG train/test split is checked and stated, the +0.175 / +0.268 Early gap may be inflated.",
+   "evidence": "docs/brief.md:170-172; docs/results.md 'Every arm' calls Early 'the fairer test'; results/features/pardig_daily_meta.json store is the 2016_to_2025 archive",
+   "action": "Look up the PARDIG paper's training and holdout years and whether the archive was produced in real time or reprocessed. State it in one sentence next to the Early row; if training overlaps 2021-2025, drop the 'operationally fair' wording.",
+   "cost": "",
+   "where": "repo",
+   "lens": "method",
+   "verified": true,
+   "verdict": "The repo never states PARDIG's training or holdout years, or whether the gs://pardig_1/NRT/zarr/2016_to_2025 archive was produced in real time or backfilled. The brief only records 'trained only on GPM CORRA' and that the live NRT feed starts in 2026, and results.md calls Early 'the fairer test of the decision anyone would actually make' with no caveat. Whether training actually overlaps 2021-2025 is unconfirmed, but a knowledgeable reader will ask. The concern applies to every PARDIG arm, not only Early. CORRA is sparse swath rain rather than landslide labels, so any in-sample advantage is indirect and the headline does not clearly fall. This is a lookup plus one sentence next to the Early row, softening 'fairer test' if training overlaps."
+  },
+  {
+   "kind": "experiment",
+   "severity": "medium",
+   "claim": "Every headline interval comes from a percentile bootstrap over 24 windows, and two windows hold 372 of the 762 positive cell-windows (49%). No check shows that the 'helps on every negative set and metric' claim survives without either dominant window. Each arm is also scored from a single seeded 8-fold assignment, so fold-assignment variance is in no interval.",
+   "evidence": "labels/raw/positives.parquet: 2023-07-09 has 200 and 2025-07-16 has 172 of 762 positives; eval/run_comparison.py folds() uses grouped_folds(..., k=8) with one SEED; H6 got a leave-2022-08-08-out value (E9b) but H1/H2 did not",
+   "action": "For E1 and E2b, report the point difference under a leave-one-window-out jackknife over all 24 windows. Refit with 5 fold seeds and report min and max of the point difference beside the interval. One repo sentence; in the post only if a row changes sign.",
+   "cost": "local CPU, about 0.1 h",
+   "where": "repo",
+   "lens": "method",
+   "verified": true,
+   "verdict": "The files bear the gap out. In labels/raw/positives.parquet, 2023-07-09 holds 200 and 2025-07-16 holds 172 of the 762 positives (49%). eval/run_comparison.py builds folds with grouped_folds(..., k=8) and one fixed SEED=20261217. The only leave-one-out check is in eval/forecast_interval.py, and it covers H6 (E9b) alone. plan.md shows no leave-one-window-out or fold-seed check for E1, E1b or E2b. This matters for the promise (\"raises detection on every negative set and metric\"), because some lower bounds sit close to zero. On all negatives, det@1% is +0.161 [+0.008, +0.458] and PR-AUC is +0.224 [+0.035, +0.294]. If one dominant window, or a different fold assignment, flips one of those, the \"every metric\" wording fails. The window bootstrap already resamples windows, so dominance is partly priced in, and no number is shown to be wrong. This is a rigor check: a jackknife plus 5 fold seeds, about 0.1 h on CPU. The fix goes in the repo, with at most one sentence in the post unless a row changes sign."
+  },
+  {
+   "kind": "scope",
+   "severity": "medium",
+   "claim": "The 'Three days ahead: one storm' section (about 400 words plus the lead-time figure, roughly 13% of the post) supports nothing in the new promise. H6 is false on the agreed metric (unweighted 0.707 against 0.732), E9b's interval -0.025 [-0.177, +0.134] crosses zero, and the rule demoted it to a single-storm case study. The approved 2026-12-17 promise covers only the swap and the hillside point.",
+   "evidence": "docs/brief.md structure row 'Three days ahead: one storm'; brief H6; docs/plan.md E9/E9b status; journal Round 2 P2-2 decision left open as a Gate A question",
+   "action": "Ask the owner the open P2-2 question at the next gate. Recommend parking the section: move E9/E9b numbers and lead-time.png to the repo, keep one ending sentence with the repo link. No new runs.",
+   "cost": "",
+   "where": "body",
+   "lens": "scope",
+   "verified": true,
+   "verdict": "The gap is real, but it is a decision for the owner, not a high-severity cut. The brief structure gives 'Three days ahead: one storm' 400 of about 2,950 words. Nothing in the 2026-12-17 promise covers it. H6 is false on the agreed unweighted metric (0.707 against 0.732, plan E9), and E9b's interval -0.025 [-0.177, +0.134] crosses zero, so the rule kept it as a single-storm case study. Journal P2-2 calls keep-or-cut 'a Gate A question'. The owner's later promise answer does not settle it. Against high: the owner explicitly approved this section and figure at Gate A (brief line 575, 'one section ... not split'). After the promise change, 'What this post adds' still lists the one-storm backtest, and the section honestly states the six-window null beside the storm. So it is not an unsupported headline claim. It is a side thread to put to the owner (medium). If the section is cut, the post body changes, so where is body."
+  },
+  {
+   "kind": "scope",
+   "severity": "low",
+   "claim": "The 600-word evidence section puts four robustness variants in the body (ERA5-matched, Early, E13b, E6c) plus PARDIG-, IMERG- and both-agree-matched rows, though the plan marks E13b and E6c as 'repo' and E2 as superseded by E2b.",
+   "evidence": "docs/brief.md structure row 'On every negative set' against docs/plan.md where column: E6c repo, E13b repo, E2 superseded",
+   "action": "Keep E2b and E3 as body evidence with the negative-set figure; one combined sentence with a repo link for E13b and E6c; other matched rows in results.md only. Cut the section to about 350 words.",
+   "cost": "",
+   "where": "repo",
+   "lens": "scope",
+   "verified": true,
+   "verdict": "The mismatch is real but minor. The brief row 'On every negative set' (600 words) names event-length negatives (E13b) and the unfitted v1 rule on each product (E6c) as section content, while plan.md marks both 'repo' with at most one sentence or one table row. The gap overstates the rest. The brief does not put E2 in the body; E2 is kept only as the PARDIG-matched row beside E2b. The IMERG- and both-agree-matched rows are reported beside the primary result under E2b, which is a body row. E13b and E6c also directly back the promise's 'every negative set ... tested', so one sentence each is justified, and the plan already allows exactly that. The fix is to align the brief row with the plan and trim the word budget toward about 350. That is a small trim, and the headline does not change."
+  },
+  {
+   "kind": "code",
+   "severity": "low",
+   "claim": "eval/write_results.py ignores its arguments; running it with --help overwrites docs/results.md.",
+   "evidence": "`.venv/bin/python eval/write_results.py --help` prints 'wrote docs/results.md (7130 bytes)'",
+   "action": "Add argparse with --help and an --out path (default docs/results.md).",
+   "cost": "",
+   "where": "repo",
+   "lens": "repro",
+   "verified": false
+  },
+  {
+   "kind": "scope",
+   "severity": "low",
+   "claim": "The post-draft lists seven figures for a post rescoped as small. validation-views.png (E8) and detection-by-budget.png (E10) show results the plan marks 'repo', each a one-sentence methods note.",
+   "evidence": "docs/post-draft.md Figures table (7 rows); docs/plan.md E8 and E10 where = repo",
+   "action": "Keep those two in README/results.md only. Optionally let the swap figure show det@1/2/5% and PR-AUC differences with intervals so one figure carries the claim and the budget check.",
+   "cost": "",
+   "where": "repo",
+   "lens": "scope",
+   "verified": false
+  },
+  {
+   "kind": "scope",
+   "severity": "low",
+   "claim": "The hillside section has two figures, within-storm.png and nearby-problem.png (E11, one COOLR event), where the second only explains why the first was expected. The section also carries the LHASA v1 rule tie (E6/E6b), which concerns pooled detection, not within-storm ranking.",
+   "evidence": "docs/brief.md structure row 'Which storm, not which hillside'; docs/post-draft.md Figures rows; docs/plan.md E6, E6b, E11",
+   "action": "Keep within-storm.png; reduce nearby-problem to one sentence with the figure in the repo; move the model-vs-rule tie to the methods paragraph or the E6c sentence.",
+   "cost": "",
+   "where": "repo",
+   "lens": "scope",
+   "verified": false
+  }
+ ],
+ "dropped": 0,
+ "unverified": 0
+}

@@ -1,0 +1,111 @@
+{
+ "gaps": [
+  {
+   "kind": "publish",
+   "severity": "high",
+   "claim": "The tracked tree and history contain the owner's GCP billing account ID, two GCP project IDs (one of them for a sprint project unrelated to this post) and home-relative `~/<dir>` paths that name two other private repos. check_secrets.sh cannot catch any of them, because its PRIV pattern covers only /home/<u>/, /Users/<u>/, /tmp/claude-N, *.ts.net and the hostname. The R7-3 history-rewrite list therefore leaves out the commits that carry them.",
+   "evidence": "`git grep -nE '<billing-ID prefix>|<sprint project>|<home-relative project path>'`: docs/brief.md:224, :556, :587, :588; docs/notes.md:36, :82, :165, :167. `git log --all -S` for the billing ID gives 9875a7c, cd1eb60, 343a7e2; for the sprint project ID and the home-relative path it gives cd1eb60, 343a7e2. The current check_secrets.sh reports only the /home and /tmp hits.",
+   "action": "Replace the IDs and paths in docs/brief.md and docs/notes.md with generic wording, or trim those docs. Add `~/[A-Za-z]` and the billing-ID shape `[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}` to PRIV. Add 343a7e2, cd1eb60 and 9875a7c to the R7-3 history-rewrite list for Gate B.",
+   "lens": "publish",
+   "verified": true,
+   "verdict": "Confirmed. `git grep` finds the billing account ID (redacted here) at docs/brief.md:224 and :588 and at docs/notes.md:165. It finds the two project IDs (redacted) at docs/brief.md:224 and docs/notes.md:165. Home-relative paths naming other private repos are at docs/brief.md:556 (this repo's working folder), docs/notes.md:36 and :82 (an earlier rain-nowcast repo) and :167 (a TPU helper script in another repo). The reported line 587 does not hold one of these strings: the billing ID is at :588. scripts/check_secrets.sh:24 sets PRIV to only /home/<u>/, /Users/<u>/, /tmp/claude-N, *.ts.net and the hostname, and its PAT has no billing-ID shape, so none of these strings can match. `git log --all -S` agrees with the reported commits: 9875a7c, cd1eb60 and 343a7e2 for the billing ID, and cd1eb60 and 343a7e2 for the sprint project and the home-relative path. One part of the claim is overstated. R7-3 in docs/reviews/R7/decisions.md:10 and the current scan output already list 9875a7c (scratch path) and 343a7e2 and cd1eb60 (tailnet name) for rewrite, so those commits are not left out of the list. They are only listed for other reasons, which means a narrow rewrite aimed at those strings would miss the IDs. The tree leak is still a private identifier and local path in a repo meant to go public, and the scan cannot catch it, so severity stays high."
+  },
+  {
+   "kind": "reproduce",
+   "severity": "medium",
+   "claim": "The labels step pulls live, unpinned data, so following Reproduce today cannot produce the committed labels or numbers. labels/geocode_ri.py sends an Overpass query with no [date:] pin, so it returns current OSM data. It fetches the KOSTAT GeoJSON from the southkorea-maps `master` branch, not a fixed commit. The OSM snapshot behind cpu-20261217h (timestamp_osm_base 2026-12-17T08:02:43Z) exists only in the gitignored geocode cache, and nothing committed records it. The headline is sensitive to this: label sets one or two cell-windows apart (762/761/761) gave det@1% +0.161, +0.197 and +0.181, and c34c03d notes that the in-block interval flipped. Even so, results.md line 9 says 'a rerun reproduces them exactly'.",
+   "evidence": "labels/geocode_ri.py:36-45 (OVERPASS_Q has no date pin; KOSTAT_EMD/SGG URLs end in .../southkorea-maps/master/...); labels/raw/geocode_cache/osm_ri_nodes.json osm3s.timestamp_osm_base 2026-12-17T08:02:43Z (local, gitignored); results/labels_summary/geocode_summary.json has osm_nodes_total 16150 and url/query but no snapshot date; docs/journal.md:441-447 (762/761/761 positives, det@1% +0.161/+0.197/+0.181); `git show c34c03d` commit message; docs/results.md:9",
+   "action": "Pin the Overpass query to the snapshot by adding [date:\"2026-12-17T08:02:43Z\"] to OVERPASS_Q. Point both KOSTAT URLs at a fixed southkorea-maps commit SHA. Write the OSM timestamp and the KOSTAT SHA into geocode_summary.json. Then rerun the three labels/ scripts from an empty cache and confirm that the counts (osm_ri 4835, landslides_placed 4928), the label summaries and positives.parquet match. If they do not match, commit the OSM extract with ODbL attribution, or soften the 'reproduces them exactly' sentence.",
+   "lens": "provenance, code",
+   "verified": true,
+   "verdict": "The main claim holds. In labels/geocode_ri.py, OVERPASS_Q (lines 40-41) has no [date:] pin, and both KOSTAT URLs point at southkorea-maps/master. The OSM snapshot timestamp 2026-12-17T08:02:43Z (16150 nodes) exists only in labels/raw/geocode_cache/osm_ri_nodes.json, and .gitignore:39 excludes labels/raw/. geocode_summary.json records the URL and query but no snapshot date or KOSTAT SHA. So a run from a clean clone fetches live data, and the 'a rerun reproduces them exactly' line in docs/results.md:9 only holds when the local cache is present. I lowered the severity from high to medium because the gap's sensitivity evidence is misattributed. The 762/761/761 split and det@1% +0.161/+0.197/+0.181 came from PYTHONHASHSEED-dependent owner choice, which c34c03d fixed (see its commit message and journal Round 8). That variation was not caused by OSM or KOSTAT drift. One day after the snapshot, no Reproduce command fails as written and no committed number lacks a raw file. The risk is future drift plus an overstated exactness sentence. The fix is the same as proposed: pin [date:\"2026-12-17T08:02:43Z\"] and a fixed southkorea-maps SHA, record both in geocode_summary.json, or soften the sentence. I did not rerun the 550 s Overpass fetch."
+  },
+  {
+   "kind": "provenance",
+   "severity": "medium",
+   "claim": "The kept runs cpu-20261217c/e/f report a different headline from h, and nothing in results/ explains why. They give det@1% +0.161 [+0.008, +0.458] on 746 scored positives, while h gives +0.184 [+0.024, +0.506] on 744. The difference comes from the label set (the geocoder was nondeterministic before c34c03d), but _meta records no hash of the label or feature inputs, and run_all.sh's dirty check skips labels/.",
+   "evidence": "results/raw/cpu-20261217{c,e,f,h}/imerg_final_all.json detection@1% 0.161 vs 0.184; positives 746 vs 744; _meta keys have no input hashes; scripts/run_all.sh:16 runs `git status -- eval rain scripts` only",
+   "action": "Add the sha256 of the labels parquet and of every windows_*.parquet read to provenance() in the eval scripts. Add labels/ to run_all.sh's clean check. Add READMEs to c and e, and extend the one in f, saying these runs used the pre-c34c03d labels and are superseded by h.",
+   "lens": "provenance",
+   "verified": true,
+   "verdict": "Confirmed. imerg_final_all.json gives det@1% +0.161 on 746 positives in c, e and f, and +0.184 on 744 in h. The _meta keys are git_sha, git_dirty, argv, time, wall_s, versions, machine and cpus, with no input hashes. run_all.sh:16 checks only `eval rain scripts`. labels/raw/ is gitignored, so git_sha does not pin the label set either. Nothing in results/ explains the label change: c and e have no README, and f's README covers only the mid-run code edit (it names h as the headline but gives no label reason). The cause (nondeterministic geocode_ri, fixed in c34c03d) is written down only in docs/journal.md Round 8."
+  },
+  {
+   "kind": "provenance",
+   "severity": "medium",
+   "claim": "Failed and discarded runs were not kept, and the headline rests on a single label realization. cpu-20261217b, cpu-20261217g and `cleanclone` were discarded. g and cleanclone are the evidence of the det@1% spread from +0.161 to +0.197 and of the in-block interval crossing zero, yet neither has a results/raw folder or an env.tsv row. results.md and the README quote only h, which breaks the 'keep failed runs' rule.",
+   "evidence": "results/env.tsv rows c, e, f, h only; docs/journal.md:434-447; docs/plan.md:46; research-repo references/measure.md:26",
+   "action": "Restore the g and cleanclone outputs, with env.tsv rows marked discarded. If the outputs are gone, add a 'Discarded runs' section to the write_results.py output that lists b, g and cleanclone, why each was dropped, and the numbers each gave.",
+   "lens": "provenance",
+   "verified": true,
+   "verdict": "Confirmed. results/raw holds cpu-20261217 and c, e, f and h only, and env.tsv has rows for c, e, f and h only. Runs b, g and cleanclone appear only in docs/journal.md: lines 292-293 for b, and lines 434-447 for g and cleanclone, with det@1% of +0.161, +0.197 and +0.181 and the in-block interval crossing zero in two of three. They do not appear in results/ or docs/results.md, which breaks measure.md's 'Keep failed runs in results/ and docs/results.md with a line on why'. No commit ever added these folders. The 'single label realization' point is weaker now that c34c03d makes the labels deterministic, but the discarded spread is the only evidence of label-noise sensitivity, and it is missing from the results page."
+  },
+  {
+   "kind": "readme",
+   "severity": "medium",
+   "claim": "Two leftovers from the abandoned demo track send readers to code that does not exist. docs/phase-demo.md still contains a template placeholder and unticked gates. docs/design.md names eight scripts that are not in the repo, promises results that were never produced (시군구-window aggregation) and claims that eval/report.py asserts the products are comparable, although no such file or assertion exists.",
+   "evidence": "docs/phase-demo.md:6; docs/design.md:394 and the references to labels/fetch_coolr.py, labels/fetch_labels.py, labels/fetch_mendeley.py, model/train_tab.py, rain/extract_compare.py, static/build_cover_soil.py and static/fetch_hazard.py; `grep -c 시군구 docs/results.md` = 0",
+   "action": "Delete docs/phase-demo.md or move it to docs/reviews/D1/. Either mark docs/design.md as the pre-rescope design or trim it, and at minimum remove the eval/report.py claim.",
+   "lens": "code",
+   "verified": true,
+   "verdict": "Confirmed. Both files are tracked in git. docs/phase-demo.md line 6 still reads `github: <owner/name of the demo repo, once pushed>`, and build-1 through gate-b are unticked. docs/design.md lines 301-312 list labels/fetch_labels.py, fetch_coolr.py, fetch_mendeley.py, static/build_cover_soil.py, static/fetch_hazard.py, rain/extract_compare.py, model/train_tab.py and eval/report.py, and none of them exists: model/ is empty, eval/ has only forecast_interval/robustness/run_comparison/run_forecast/write_results, and static/ has only build_terrain.py. Line 394 says `eval/report.py` asserts the comparator arms are comparable, but that file does not exist. Lines 8 and 121-122 promise 시군구-window results, and `grep -c 시군구 docs/results.md` returns 0. design.md only partly marks the rescope (line 216 cuts M-deep), so it is not labeled as a pre-rescope design. The README does not link either file, which limits the damage, but a placeholder and references to scripts that do not exist fall under the medium rule."
+  },
+  {
+   "kind": "code",
+   "severity": "low",
+   "claim": "The README's Development step `bash scripts/check_secrets.sh` rewrites the tracked results/secret_scan.json with a fresh timestamp, so a read-only check leaves a fresh clone dirty. The script also exits non-zero on every clone because of the known history finding (R7-3), and the README does not say this failure is expected.",
+   "evidence": "scripts/check_secrets.sh:67; in a fresh clone the run printed 'SECRET SCAN FAILED (1): - history: ...' and `git status` then showed ' M results/secret_scan.json'",
+   "action": "Write the scan report under .cache/ or stop tracking it, or leave the timestamp out so an unchanged result rewrites nothing. Until the history rewrite is decided, add a README line saying the history check is expected to fail.",
+   "lens": "reproduce, code",
+   "verified": false
+  },
+  {
+   "kind": "readme",
+   "severity": "low",
+   "claim": "The README and the post state the result in the wrong unit. det@X% is the share of the 744 scored positive cell-windows, which were built from 4,928 placed records, and one cell-window can hold dozens of records (one holds 2,599). So +0.18 does not mean '18 more landslides caught per 100', and the opener's 'how many ... damage records each version catches' is also wrong.",
+   "evidence": "README.md lines 5 and 27; _posts/2026-12-23-korea-landslide-hazard.md line 68; the definition in docs/results.md 'The evaluation set'",
+   "action": "Change the wording to '18 more of every 100 landslide cell-windows', and make the README opener say 'how many of the cells hit by recorded landslides each version flags'.",
+   "lens": "reproduce",
+   "verified": false
+  },
+  {
+   "kind": "code",
+   "severity": "low",
+   "claim": "static/build_terrain.py accepts --out but always writes its meta to the committed path results/features/terrain_meta.json, so a scratch rebuild overwrites the committed provenance. extract_pardig.py writes its meta next to --out, so the two scripts behave differently.",
+   "evidence": "static/build_terrain.py:200-201; running `--out .scratch/terrain_0p1.npz` left `M results/features/terrain_meta.json`",
+   "action": "Derive the meta path from --out, the same way extract_pardig.py does.",
+   "lens": "reproduce",
+   "verified": false
+  },
+  {
+   "kind": "readme",
+   "severity": "low",
+   "claim": "results.md says every window-feature file was rebuilt at f108336, but only windows_imerg_early.parquet changed in that commit.",
+   "evidence": "eval/write_results.py:124; docs/results.md:9; `git log -1` shows windows_imerg_final/era5 last changed at e1a7e67, pardig_utc at d73a4f1 and pardig at d06af04",
+   "action": "Either name the commit for each window file or say that only the IMERG Early file was rebuilt at f108336, then regenerate results.md.",
+   "lens": "provenance",
+   "verified": false
+  },
+  {
+   "kind": "reproduce",
+   "severity": "low",
+   "claim": "The figure and probe environments are not pinned. The probe requirements leave numpy, scipy, matplotlib and the other probe packages unpinned, and plotkit is installed from GitHub main with no ref. The figures were rendered with a local plotkit at 5091ac7, and main is already one commit ahead.",
+   "evidence": "requirements.txt:7; requirements-probe.txt:5-11; plotkit direct_url.json is an editable checkout; rev-list gives 0 1",
+   "action": "Pin plotkit to 5091ac7, and pin numpy 2.5.5, scipy 1.18.1, matplotlib 3.11.2 and the rest to the .venv versions.",
+   "lens": "code",
+   "verified": false
+  },
+  {
+   "kind": "publish",
+   "severity": "low",
+   "claim": "The post's unlisted workers.dev preview URL, which also reveals the account subdomain, is committed in several docs and is not covered by the secret scan.",
+   "evidence": "docs/journal.md:533, :551, :578; docs/reviews/F1/notes.md:6, F2/notes.md:7, F3/notes.md:7; commits 25bc8b5, 20dc8b3, e376e80",
+   "action": "Replace the preview URL with the public post URL or with 'the preview', or archive those docs. Take the preview down after publishing, and add `workers\\.dev` to PRIV.",
+   "lens": "publish",
+   "verified": false
+  }
+ ],
+ "dropped": 0,
+ "unverified": 0,
+ "_note": "Saved by the repo-review step. Account and project IDs and home-relative paths in the reviewers' text are redacted (R8-1)."
+}

@@ -1,0 +1,53 @@
+{
+ "verdict": "full",
+ "criteria": {
+  "events_placed": 4928,
+  "events_required_full": 500,
+  "years": [
+   2021,
+   2022,
+   2023,
+   2024,
+   2025
+  ],
+  "years_required_full": 3,
+  "location_resolution": "리 centroid or 읍면동 centroid, never a raw point from the records, which carry no coordinates at all"
+ },
+ "rows_in_source": 5118,
+ "placed_pct": 96.3,
+ "by_location_source": {
+  "osm_ri": 4835,
+  "kostat_emd": 93
+ },
+ "unplaced": 190,
+ "events_by_year": {
+  "2021": 116,
+  "2022": 399,
+  "2023": 757,
+  "2024": 1067,
+  "2025": 2589
+ },
+ "windows": 24,
+ "positive_cell_windows": 760,
+ "positive_cells": 533,
+ "landslides_per_cell_window": {
+  "median": 2.0,
+  "p90": 11.0,
+  "max": 259
+ },
+ "geocoding_error_km": {
+  "median": 1.38,
+  "p90": 2.3,
+  "max": 18.97,
+  "cell_size_km": 9.0,
+  "share_under_half_a_cell": 0.96
+ },
+ "diagnostics_not_gates": {
+  "positive_cells_on_land": 744,
+  "positive_cells_slope_ge_10deg": 665,
+  "positive_cells_slope_ge_10deg_pct": 87.5,
+  "positive_cell_slope_median_deg": 17.24,
+  "note": "damage records include roadside and valley-bottom entries, so a modest share on steep ground is expected and is handled by the evaluation, not by this gate"
+ },
+ "effective_sample_size_warning": "the comparison's unit of independence is the event window, and there are only 24 of them. Two windows carry most of the landslides. Confidence intervals come from a bootstrap over windows for that reason, and they will be wide."
+}

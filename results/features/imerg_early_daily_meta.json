@@ -1,0 +1,35 @@
+{
+ "product": "imerg_early",
+ "collection": "GPM_3IMERGDE.07",
+ "route": "OPeNDAP ascii hyperslab, one request per day, a few KB each",
+ "index_order": "precipitation[time][lon][lat], longitude first, confirmed from .dds",
+ "grid_checked_on": "2020-12-31",
+ "lon_axis": [
+  125.55,
+  129.75
+ ],
+ "lat_axis": [
+  33.05,
+  38.75
+ ],
+ "days_requested": 3653,
+ "days_failed": [],
+ "days_unpublished": 75,
+ "days_unpublished_range": [
+  "2016-01-13",
+  "2025-11-16"
+ ],
+ "unpublished_note": "IMERG Early has scattered days with no file in the archive. 75 days missing; 21 in June-September (the percentile base), 9 of them in the 2021-2025 label years (2021-07-24, 2021-08-04, 2022-06-09, 2022-06-20, 2022-07-17, 2023-07-18, 2025-07-14, 2025-08-15, 2025-09-04). Window features skip them (E4-1).",
+ "requests": 3655,
+ "wall_s": 2352.2,
+ "day_convention": "UTC day, unlike the PARDIG arm's KST day; stated in the post",
+ "subdaily": false,
+ "units": "mm/day",
+ "korea_max_mm_day": 332.0,
+ "nan_fraction": 0.0205,
+ "out": "results/features/imerg_early_daily.npz",
+ "out_mb": 14.2,
+ "credentials": "owner's ~/.netrc via curl --netrc; never read, copied or logged",
+ "cost_usd": 0.0,
+ "unpublished_note_recounted": "2026-12-17 from the npz, no network pull (E4-7)"
+}

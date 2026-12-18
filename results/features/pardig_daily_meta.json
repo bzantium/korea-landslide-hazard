@@ -1,0 +1,19 @@
+{
+ "store": "gs://pardig_1/NRT/zarr_rechunked_as_timeseries/2016_to_2025/predictions.zarr",
+ "open_s": 2.35,
+ "wall_s": 108.8,
+ "mb_decoded": 3579.5,
+ "cells": [
+  58,
+  44
+ ],
+ "days": 3654,
+ "day_first": "2016-01-01",
+ "day_last": "2026-01-01",
+ "peak_mm_h_seen": 75.0,
+ "cap_mm_h": 75.0,
+ "tiles": 108,
+ "out": "results/features/pardig_daily.npz",
+ "out_mb": 36.1,
+ "convention": "KST day = [D-1 15:00 UTC, D 14:45 UTC]; precipitation m/h x 1000 = mm/h"
+}

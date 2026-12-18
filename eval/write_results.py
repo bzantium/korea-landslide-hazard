@@ -1,0 +1,552 @@
+"""Write docs/results.md from one run tag's raw files, so no number is ever retyped.
+
+Every number in the generated page traces to a JSON in results/raw/<tag>/ and to that tag's row
+in results/env.tsv (git sha, dirty flag, machine, command). Differences are quoted one way only:
+the full-sample point difference with the 2.5-97.5 percentile interval of the paired bootstrap
+over event windows (E3-2). The bootstrap mean is never printed.
+
+Usage: python eval/write_results.py [--run-tag cpu-20261217b] [--out docs/results.md]
+       (default tag: the last row of results/env.tsv)
+"""
+
+import argparse
+import csv
+import json
+import pathlib
+
+R = pathlib.Path("results")
+LABEL = {"pardig": "PARDIG (KST days)", "pardig_utc": "PARDIG",
+         "imerg_final": "IMERG Final", "imerg_early": "IMERG Early",
+         "era5": "ERA5", "B1_lhasa_v1_ari7_pct": "LHASA v1 rule on PARDIG (unfitted)",
+         "B2_window_wetness_only": "window wetness only, no location",
+         "B3_static_only": "terrain only, no rainfall"}
+VIEW_NOTE = {
+    "window": "whole event windows held out: the view every claim uses",
+    "spatial": "whole 1 degree blocks held out",
+    "temporal": "trained on windows up to 2023, tested on 2024-2025",
+    "random": "a plain random split, shown only to quantify how optimistic it is",
+}
+METRICS = [("detection@1%", "det@1%"), ("detection@2%", "det@2%"),
+           ("detection@5%", "det@5%"), ("pr_auc", "PR-AUC")]
+CONVENTION = ("Each cell is PARDIG minus the other product on the full sample, then the 95% "
+              "interval: the 2.5 and 97.5 percentiles of 2,000 paired bootstrap resamples over "
+              "event windows (the window is the unit of independence).")
+
+# (file stem, negative set, other product, role). Primary rows carry the claim; side rows show
+# that matching on either product's own rainfall does not change the sign.
+SWAP_ROWS = [
+    ("imerg_final_all", "all non-event blocks", "imerg_final", "primary"),
+    ("imerg_final_rm_era5", "rain-matched on ERA5", "imerg_final", "primary"),
+    ("imerg_early_all", "all non-event blocks", "imerg_early", "primary"),
+    ("imerg_early_rm_era5", "rain-matched on ERA5", "imerg_early", "primary"),
+    ("neglen_all", "event-length blocks, all", "imerg_final", "check"),
+    ("neglen_rm_era5", "event-length blocks, ERA5-matched", "imerg_final", "check"),
+    ("neglen_all_nototal", "event-length, all, no window total", "imerg_final", "check"),
+    ("neglen_rm_era5_nototal", "event-length, ERA5-matched, no window total", "imerg_final",
+     "check"),
+    ("imerg_final_rm_imerg", "rain-matched on IMERG Final", "imerg_final", "side"),
+    ("imerg_final_rm_both", "rain-matched on both products", "imerg_final", "side"),
+    ("imerg_final_rm_pardig", "rain-matched on PARDIG (superseded by ERA5)", "imerg_final",
+     "side"),
+]
+
+
+def table(rows, head):
+    w = "| " + " | ".join(head) + " |\n|" + "|".join("---" for _ in head) + "|\n"
+    for r in rows:
+        w += "| " + " | ".join(r) + " |\n"
+    return w
+
+
+def wcell_(x):
+    return f"{x['point_diff']:+.3f} [{x['ci_lo']:+.3f}, {x['ci_hi']:+.3f}]"
+
+
+def diff_cell(m):
+    return f"{m['point_diff']:+.3f} [{m['ci_lo']:+.3f}, {m['ci_hi']:+.3f}]"
+
+
+def window_commits():
+    """The commit that last changed each committed window-feature file (from git, so it stays
+    right when one is rebuilt)."""
+    import subprocess
+    out = []
+    for f in sorted((R / "features").glob("windows_*.parquet")):
+        try:
+            sha = subprocess.run(["git", "log", "-1", "--format=%h", "--", str(f)],
+                                 capture_output=True, text=True, check=True).stdout.strip()
+        except Exception:  # noqa: BLE001
+            sha = ""
+        out.append(f"`{f.name}` {sha or '(no git history)'}")
+    return ", ".join(out)
+
+
+def env_rows():
+    p = R / "env.tsv"
+    if not p.exists():
+        return []
+    with p.open(encoding="utf-8") as f:
+        return list(csv.DictReader(f, delimiter="\t"))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--run-tag", default=None,
+                    help="results/raw/<tag>/ to read; default the last row of results/env.tsv")
+    ap.add_argument("--out", default="docs/results.md")
+    a = ap.parse_args(argv)
+
+    envs = env_rows()
+    tag = a.run_tag or (envs[-1]["tag"] if envs else None)
+    if tag is None:
+        raise SystemExit("no run tag: pass --run-tag or run scripts/run_all.sh first")
+    raw = R / "raw" / tag
+    env = next((e for e in envs if e["tag"] == tag), None)
+
+    def load(name):
+        p = raw / name
+        return json.loads(p.read_text()) if p.exists() else None
+
+    base = load("imerg_final_all.json")
+    if base is None:
+        raise SystemExit(f"{raw}/imerg_final_all.json missing; run scripts/run_all.sh")
+    acc = json.loads((R / "labels_summary/acceptance.json").read_text())
+    meta = base.get("_meta", {})
+    L = []
+    a_ = L.append
+
+    a_("# Results\n")
+    a_("Generated by `eval/write_results.py` from `results/raw/" + tag + "/`. "
+       "Do not edit by hand.\n")
+    if env:
+        a_(f"Run tag **{tag}**: git `{env['git_sha'][:7]}`, uncommitted changes "
+           f"**{env['git_dirty']}**, {env['machine']} with {env['cpus']} CPUs, Python "
+           f"{env['python']}, {env['started']} to {env['finished']}, "
+           f"command `{env['command']}`. Every raw file also carries a `_meta` block.\n")
+    else:
+        a_(f"Run tag **{tag}** has no row in `results/env.tsv`; its files' `_meta` blocks say git "
+           f"`{str(meta.get('git_sha'))[:7]}`, uncommitted changes "
+           f"**{meta.get('git_dirty')}**.\n")
+
+    # ---- what the evaluation is made of
+    a_("## The evaluation set\n")
+    a_("The label summaries (`results/labels_summary/`, counts only: no addresses or "
+       "locations) are written by the three `labels/` scripts from the records you download, "
+       "and a rerun reproduces them exactly: the geocoder is deterministic (c34c03d), its "
+       "OpenStreetMap query is pinned to the 2026-12-17T08:02:43Z snapshot and its KOSTAT "
+       "boundaries to a fixed southkorea-maps commit, both recorded in "
+       "`geocode_summary.json`. The daily rainfall and terrain files "
+       "(`results/features/*_daily*`, `terrain_*`) are upstream inputs, built once by the "
+       "extraction scripts; each has a `*_meta.json` saying how, and `git log -- "
+       "results/features/` gives the commit that pinned it. Neither carries a run tag. `scripts/run_all.sh` reruns everything downstream of them. The "
+       "window-feature files were last rebuilt from those inputs at: "
+       + window_commits() + ".\n")
+    a_(table([
+        ["landslide records placed", f"{acc['criteria']['events_placed']:,} "
+                                     f"of {acc['rows_in_source']:,} ({acc['placed_pct']}%)"],
+        ["event windows", str(acc["windows"])],
+        ["positive cell-windows", f"{acc['positive_cell_windows']:,}"],
+        ["positive cell-windows scored", f"{base['positives']:,}"],
+        ["non-event blocks offered as negatives", f"{base['windows_total'] - acc['windows']}"],
+        ["cell-windows scored", f"{base['rows']:,}"],
+        ["base rate", f"{base['base_rate']:.4%}"],
+        ["geocoding error, median / p90", f"{acc['geocoding_error_km']['median']} km / "
+                                          f"{acc['geocoding_error_km']['p90']} km "
+                                          f"(cell ~9 km)"],
+    ], ["", ""]))
+    dropped = acc["positive_cell_windows"] - base["positives"]
+    if dropped:
+        a_(f"\n{dropped} of the {acc['positive_cell_windows']} positive cell-windows are not "
+           f"scored: they sit on cells that are less than half land, which the terrain stack "
+           f"excludes.\n")
+    a_(f"\n> {acc['effective_sample_size_warning']}\n")
+
+    # ---- the claim: the swap, every metric, every negative set
+    a_("\n## The swap, on every negative set and metric\n")
+    a_(f"Same model ({base['model'].split('(')[0]}), same features "
+       f"(`{'`, `'.join(base['shared_features'])}`), same folds; only the rainfall product "
+       f"changes. {CONVENTION}\n\n")
+    rows, n_cells, n_excl, misses = [], 0, 0, []
+    for stem, negs, other, role in SWAP_ROWS:
+        d = load(stem + ".json")
+        if d is None:
+            continue
+        b = d["paired_bootstrap_window_view"].get(f"pardig_utc_minus_{other}")
+        if b is None:
+            continue
+        mets = b["metrics"]
+        if role != "side":
+            for k, _ in METRICS:
+                n_cells += 1
+                if mets[k]["ci_lo"] > 0:
+                    n_excl += 1
+                else:
+                    misses.append(f"{LABEL[other]}, {negs}, {dict(METRICS)[k]}")
+        rows.append([f"{LABEL[other]}, {negs}" + (" *(side)*" if role == "side" else ""),
+                     str(d["windows_total"] - d["windows_with_a_positive"])]
+                    + [diff_cell(mets[k]) for k, _ in METRICS])
+    a_(table(rows, ["other product, negative set", "negative blocks"]
+                   + [h for _, h in METRICS]))
+    a_(f"\nOn the primary and check rows, {n_excl} of {n_cells} intervals exclude zero"
+       + (f"; the rest: {'; '.join(misses)}." if misses else ".") + "\n")
+    a_("\nRain-matched keeps only non-event blocks whose wettest cell-day on the named product "
+       "reaches the 10th percentile of the same quantity over event windows. ERA5 is the primary judge because it is neither "
+       "arm; the side rows match on each product's own rain and are shown only to show that the "
+       "choice of judge does not change the sign. Event-length blocks re-cut the negatives to the "
+       "1-12 day lengths of the event windows (E13b).\n")
+
+    # ---- E1c: one storm left out, folds dealt again
+    rob_rows = []
+    rob_rule = []
+    for stem, negs, other, role in SWAP_ROWS:
+        r = load("robust_" + stem + ".json")
+        if r is None:
+            continue
+        sm = r["summary"]
+        rob_rows.append([f"{LABEL[other]}, {negs}"]
+                        + [f"{sm[k]['full']:+.3f}: {sm[k]['jackknife_min']:+.3f} to "
+                           f"{sm[k]['jackknife_max']:+.3f}; {sm[k]['seed_min']:+.3f} to "
+                           f"{sm[k]['seed_max']:+.3f}" for k, _ in METRICS])
+        rob_rule.append((f"{LABEL[other]}, {negs}", r["rule"], r["event_windows"],
+                         r["summary"]))
+    if rob_rows:
+        a_("\n## One storm left out, folds dealt again (E1c)\n")
+        a_("Two windows hold about half the positives and every row above uses one fold seed. "
+           "Each cell is the full-sample point difference (PARDIG minus the other product), then "
+           "the range over leaving out each event window in turn from the scored set "
+           "(jackknife, no refit), then the range over refitting with 5 other fold seeds.\n\n")
+        a_(table(rob_rows, ["other product, negative set"] + [h for _, h in METRICS]))
+        bad = [(n, r["violations"]) for n, r, _, _ in rob_rule if not r["holds"]]
+        n_app = sum(len(r["applies_to"]) for _, r, _, _ in rob_rule)
+        if bad:
+            a_("\nRule fixed before the run (a difference whose interval excludes zero must stay "
+               "above zero under every drop and seed) **fails** on: "
+               + "; ".join(f"{n} ({', '.join(v)})" for n, v in bad) + ".\n")
+        else:
+            a_(f"\nRule fixed before the run: each of the {n_app} differences whose interval "
+               f"excludes zero stays above zero under every one-window drop and every fold "
+               f"seed. **Holds.**\n")
+        worst = []
+        for n, _, _, sm in rob_rule:
+            for k, h in METRICS:
+                worst.append((sm[k]["jackknife_min"], n, h, sm[k]["jackknife_min_window"]))
+        lo = min(worst)
+        a_(f"\nThe largest single-window effect: dropping {lo[3]} leaves {lo[2]} on "
+           f"{lo[1]} at {lo[0]:+.3f}.\n")
+
+    # ---- point values
+    view = base["views"]["window"]
+    prods = base["products"]
+    a_("\n## Point values, all negatives, window view\n")
+    rows = []
+    for k in prods + ["B1_lhasa_v1_ari7_pct", "B1_rule_imerg_final", "B2_window_wetness_only",
+                      "B3_static_only"]:
+        if k not in view:
+            continue
+        m = view[k]
+        name = "LHASA v1 rule on IMERG Final (unfitted)" if k == "B1_rule_imerg_final" \
+            else LABEL.get(k, k)
+        rows.append([name] + [f"{m[x]:.3f}" for x in
+                              ("detection@1%", "detection@2%", "detection@5%", "detection@10%",
+                               "pr_auc")])
+    a_(table(rows, ["", "det@1%", "det@2%", "det@5%", "det@10%", "PR-AUC"]))
+    a_("\n`det@X%` is the share of landslide cell-windows caught when the top X% of all "
+       "cell-windows is flagged.\n")
+    b2 = view.get("B2_window_wetness_only")
+    if b2:
+        a_(f"\nThe window-wetness row knows only how wet each window was Korea-wide and nothing "
+           f"about location, and it reaches {b2['detection@2%']:.3f} at a 2% budget. What a "
+           f"product scores above that comes from putting rain in the right place.\n")
+
+    # ---- the rule with nothing fitted, and the model against the rule
+    a_("\n## With nothing fitted: the LHASA v1 rule on each product\n")
+    a_("The rule ranks by the 7-day antecedent rain percentile and is fitted to nothing, so this "
+       f"is the swap with no model in the way. {CONVENTION}\n\n")
+    rows, mr_det, mr_pr = [], [], []
+    for stem, negs, other, role in SWAP_ROWS:
+        if role == "side" or "nototal" in stem:
+            continue
+        d = load(stem + ".json")
+        if d is None:
+            continue
+        pb = d["paired_bootstrap_window_view"]
+        rs = pb.get(f"B1_rule_pardig_utc_minus_B1_rule_{other}")
+        mr = pb.get("pardig_utc_minus_B1_rule_pardig_utc")
+        if rs is None or mr is None:
+            continue
+        mr_det.append(mr["metrics"]["detection@2%"])
+        mr_pr.append(mr["metrics"]["pr_auc"])
+        rows.append([f"{LABEL[other]}, {negs}",
+                     diff_cell(rs["metrics"]["detection@2%"]), diff_cell(rs["metrics"]["pr_auc"]),
+                     diff_cell(mr["metrics"]["detection@2%"]), diff_cell(mr["metrics"]["pr_auc"])])
+    a_(table(rows, ["other product, negative set", "rule swap det@2%", "rule swap PR-AUC",
+                    "PARDIG model minus rule det@2%", "model minus rule PR-AUC"]))
+    # E4-4: the model-vs-rule sentence is computed from the intervals, not typed
+    n_rows = len(mr_det)
+    all_pr = []
+    for stem, _, other, _ in SWAP_ROWS:
+        d = load(stem + ".json")
+        if d is None or other != "imerg_final":
+            continue  # the Early rows reuse the Final rows' PARDIG model and rule
+        mr = d["paired_bootstrap_window_view"].get("pardig_utc_minus_B1_rule_pardig_utc")
+        if mr:
+            all_pr.append(mr["metrics"]["pr_auc"])
+    all_pr_pos = sum(m["ci_lo"] > 0 for m in all_pr)
+    det_pos = sum(m["ci_lo"] > 0 for m in mr_det)
+    pr_pos = sum(m["ci_lo"] > 0 for m in mr_pr)
+    pr_up = sum(m["point_diff"] > 0 for m in mr_pr)
+    a_(f"\nThe rule swap (E6c) moves detection on every row. The fitted model on PARDIG minus the "
+       f"unfitted rule on PARDIG (E6b): at a 2% budget the interval excludes zero on {det_pos} of "
+       f"{n_rows} rows" + (", so at a fixed alert budget the trees add nothing measurable" if
+                          det_pos == 0 else "") +
+       f"; on PR-AUC the model is ahead on {pr_up} of {n_rows} rows and the interval excludes "
+       f"zero on {pr_pos}"
+       + (f" (on {all_pr_pos} of all {len(all_pr)} negative sets in the run, side and "
+          f"no-window-total rows included)" if all_pr else "")
+       + ", so the model ranks the whole list somewhat better. The swap gain does "
+       f"not need the trees: the unfitted rule shows it on its own.\n")
+
+    # ---- inside a storm
+    a_("\n## Inside a storm that is already happening\n")
+    a_("These rows rank cells **inside** each labelled window (`in window`), and inside each "
+       "window crossed with a half-degree block (`in block`). The primary AUC is the unweighted "
+       "mean over windows or blocks, because the group is the unit (as for E9); the mean "
+       "weighted by positives is beside it. Detection at a 2% budget inside a group cannot "
+       "exceed the ceiling, so it is also shown as a share of the ceiling.\n\n")
+    rows = []
+    for k in prods + ["B1_lhasa_v1_ari7_pct", "B3_static_only"]:
+        m = view.get(k, {})
+        ww, wb = m.get("within_window"), m.get("within_block")
+        if not ww:
+            continue
+        rows.append([LABEL.get(k, k),
+                     f"{ww['auc_mean']:.3f} ({ww['auc_weighted']:.3f})",
+                     f"{ww['detection_of_ceiling']:.3f}",
+                     f"{wb['auc_mean']:.3f} ({wb['auc_weighted']:.3f})" if wb else "-",
+                     f"{wb['detection_of_ceiling']:.3f}" if wb else "-"])
+    if rows:
+        ww0 = view[prods[0]]["within_window"]
+        wb0 = view[prods[0]].get("within_block") or {}
+        a_(table(rows, ["", "AUC in window, mean (weighted)", "share of ceiling in window",
+                        "AUC in block, mean (weighted)", "share of ceiling in block"]))
+        a_(f"\nCeilings: {ww0['ceiling']:.3f} in a window ({ww0['groups']} windows), "
+           f"{wb0.get('ceiling', float('nan')):.3f} in a block ({wb0.get('groups', 0)} "
+           f"window-blocks).\n")
+        p, o = view[prods[0]], view[prods[1]]
+        t3 = view.get("B3_static_only", {}).get("within_block")
+        a_(f"\nTwo scales, two readings. Across a storm's whole footprint PARDIG ranks cells "
+           f"better than {LABEL[prods[1]]} (AUC {p['within_window']['auc_mean']:.3f} against "
+           f"{o['within_window']['auc_mean']:.3f}). Inside a half-degree block both are weak "
+           f"({p['within_block']['auc_mean']:.3f} against "
+           f"{o['within_block']['auc_mean']:.3f}"
+           + (f"; terrain alone, no rainfall, {t3['auc_mean']:.3f}" if t3 else "")
+           + "): neither picks out the failing cell in a block well.\n")
+        rw = load("robust_imerg_final_all.json")
+        lv = (rw or {}).get("within_storm_levels")
+        vt = (rw or {}).get("within_storm_vs_terrain")
+        if lv and vt:
+            names = {"pardig_utc": "PARDIG", "imerg_final": "IMERG Final",
+                     "B3_static_only": "terrain only, no rainfall",
+                     "B1_lhasa_v1_rule_pardig_utc": "LHASA v1 rule on PARDIG (unfitted)",
+                     "B1_lhasa_v1_rule_imerg_final": "LHASA v1 rule on IMERG Final (unfitted)"}
+
+            def lcell(x):
+                return (f"{x['auc_mean']:.3f} [{x['ci_lo'] + x['ref']:.3f}, "
+                        f"{x['ci_hi'] + x['ref']:.3f}]")
+            rows = [[names.get(k, k), lcell(lv["win_id"][k]), lcell(lv["win_block"][k]),
+                     f"{lv['win_block'][k]['share_at_or_below_ref']:.0%}"]
+                    for k in lv["win_block"]]
+            a_("\nEach score's own mean AUC with its 95% interval (bootstrap over event windows, "
+               "2,000 resamples; E4-2), so 0.5 and terrain alone are reference points:\n\n")
+            a_(table(rows, ["score", "AUC in window [95%]", "AUC in block [95%]",
+                            "blocks at or below 0.5"]))
+            rows = [[names[t], wcell_(vt["win_id"][t]["unweighted"]),
+                     wcell_(vt["win_block"][t]["unweighted"])] for t in vt["win_block"]]
+            a_("\nEach product minus terrain only, same bootstrap:\n\n")
+            a_(table(rows, ["product", "in window [95%]", "in block [95%]"]))
+            pb_, ob_ = vt["win_block"][prods[0]]["unweighted"], vt["win_block"][prods[1]]["unweighted"]
+            a_(f"\nInside a block every score is above 0.5, and PARDIG adds "
+               f"{pb_['point_diff']:+.3f} AUC to terrain alone"
+               + (" (interval excludes zero)" if pb_["excludes_zero"] else " (interval includes zero)")
+               + f", {LABEL[prods[1]]} {ob_['point_diff']:+.3f}"
+               + (" (interval excludes zero)." if ob_["excludes_zero"] else
+                  " (interval includes zero).") + "\n")
+        ws = (rw or {}).get("within_storm")
+        if ws:
+            def wcell(x):
+                return f"{x['point_diff']:+.3f} [{x['ci_lo']:+.3f}, {x['ci_hi']:+.3f}]"
+            a_("\nPaired bootstrap over event windows (2,000 resamples) of PARDIG minus IMERG "
+               "Final, all negatives (E5c):\n\n")
+            a_(table([["in window", str(ws["win_id"]["groups"]),
+                       wcell(ws["win_id"]["unweighted"]), wcell(ws["win_id"]["weighted"])],
+                      ["in block", str(ws["win_block"]["groups"]),
+                       wcell(ws["win_block"]["unweighted"]), wcell(ws["win_block"]["weighted"])]],
+                     ["scale", "groups", "AUC difference, mean [95%]",
+                      "AUC difference, weighted [95%]"]))
+            bl = ws["win_block"]["unweighted"]
+            a_("\nIn a block the difference " + (
+                f"is small but its interval excludes zero ({bl['ci_lo']:+.3f} at the low end): "
+                f"PARDIG is measurably, not usefully, better at picking the cell, and both stay "
+                f"far from finding the hillside." if bl["excludes_zero"] else
+                "has an interval that includes zero: at the block scale the two products tie.")
+               + "\n")
+
+    # ---- Early, ERA5, and PARDIG's training years
+    a_("\n## Which IMERG, and PARDIG's training years\n")
+    a_("LHASA runs on IMERG **Early**, because a warning system cannot wait three and a half "
+       "months for Final, so the Early rows are the product a warning system actually runs on. "
+       "IMERG Early has no data on 75 days of 2016-2025: 9 in June-September of the label "
+       "years, one of which (2023-07-18) falls in the largest window, and 21 of the 1,220-day "
+       "June-September percentile base. A missing day affects only the statistics whose window "
+       "contains it: a 3-day sum that spans it is missing, the 7-day antecedent index leaves it "
+       "out and rescales its weights, the percentile base drops it, and a window's maximum skips "
+       "it. Only the window total counts it as zero. The same code runs on every product; IMERG "
+       "Final's missing days all fall after 2025-10-01 and PARDIG and ERA5 have none (E4-1; "
+       "before that fix IMERG Early's 3-day sum was missing everywhere).\n")
+    a_("\nThe PARDIG archive used here (2016-2025) is a retrospective run, not what was "
+       "available in real time; PARDIG's live feed starts in 2026. The PARDIG paper "
+       "(arXiv 2611.13941) trains every model on GPM CORRA through December 2023 and holds out "
+       "2024-2025. The labels span 2021-2025, so three of the five label years fall inside "
+       "PARDIG's training period. CORRA is rain, not landslides, so the overlap can only help "
+       "PARDIG's rain, not its landslide labels; still, the comparison is not a real-time one. "
+       "The temporal view trains on windows up to 2023 and tests on 2024-2025, the years "
+       "PARDIG never saw: ")
+    t = base["views"].get("temporal")
+    if t:
+        a_(f"PARDIG {t['pardig_utc']['detection@2%']:.3f} against IMERG Final "
+           f"{t['imerg_final']['detection@2%']:.3f} at det@2%, PR-AUC "
+           f"{t['pardig_utc']['pr_auc']:.3f} against {t['imerg_final']['pr_auc']:.3f} "
+           f"({t['pardig_utc']['positives']} positives).\n")
+    else:
+        a_("\n")
+    trows = []
+    for stem, negs in (("imerg_final_all", "all non-event blocks"),
+                       ("imerg_final_rm_era5", "rain-matched on ERA5")):
+        tr = (load("robust_" + stem + ".json") or {}).get("temporal")
+        if not tr:
+            continue
+        trows.append((negs, tr))
+    if trows:
+        a_("\nThe temporal view with its interval (E4-3): paired bootstrap over the test windows "
+           "of 2024-2025 (2,000 resamples), PARDIG minus IMERG Final, then the range of the point "
+           "difference when each test event window is left out in turn.\n\n")
+        rows = []
+        for negs, tr in trows:
+            rows.append([negs, f"{tr['test_event_windows']} / {tr['test_positives']}"]
+                        + [f"{diff_cell(tr['metrics'][k])}; {tr['metrics'][k]['lowo_min']:+.3f} "
+                           f"to {tr['metrics'][k]['lowo_max']:+.3f}" for k, _ in METRICS])
+        a_(table(rows, ["negative set", "event windows / positives"] + [h for _, h in METRICS]))
+        tr0 = trows[0][1]
+        big = max(tr0["positives_per_event_window"].items(), key=lambda kv: kv[1])
+        exc = [h for k, h in METRICS if tr0["metrics"][k]["excludes_zero"]]
+        a_(f"\nWith {tr0['test_event_windows']} event windows, and {big[0]} holding {big[1]} of "
+           f"the {tr0['test_positives']} test positives, these intervals are wide. On all "
+           f"negatives the interval excludes zero on "
+           + (", ".join(exc) if exc else "no metric")
+           + "; the point difference favours PARDIG on "
+           + ", ".join(h for k, h in METRICS if tr0["metrics"][k]["point_diff"] > 0)
+           + ", and stays above zero with any one test window left out on "
+           + (", ".join(h for k, h in METRICS if tr0["metrics"][k]["lowo_min"] > 0) or "none")
+           + ".\n")
+    era = load("era5_all.json")
+    if era is not None:
+        b = era["paired_bootstrap_window_view"]["pardig_minus_era5"]["metrics"]
+        a_(f"\nAgainst ERA5 (PARDIG on Korean calendar days, all negatives): det@2% "
+           f"{diff_cell(b['detection@2%'])}, PR-AUC {diff_cell(b['pr_auc'])}. "
+           f"PARDIG reads {era['views']['window']['pardig']['detection@2%']:.3f} in this arm and "
+           f"{view['pardig_utc']['detection@2%']:.3f} in the IMERG rows: the IMERG rows use UTC "
+           f"days so both products cover the same 24 hours, and that alignment is shared by "
+           f"every IMERG row.\n")
+
+    # ---- the forecast arm
+    fi = load("forecast_interval.json")
+    if fi is not None:
+        a_("\n## Three days ahead: one storm (E9, E9b)\n")
+        a_(f"Metric: {fi['metric']}; primary: {fi['primary']}. Paired bootstrap over windows; "
+           f"with 5-6 windows the intervals are coarse.\n\n")
+        rows = []
+        for k, c in fi["comparisons"].items():
+            lo, hi = c["boot_ci_unweighted"]
+            rows.append([k.replace("_minus_", " minus ").replace("fgn", "WeatherNext 2")
+                         .replace("ifs_ens", "ECMWF ENS").replace("_", " "),
+                         str(c["n_windows"]),
+                         f"{c['diff_unweighted']:+.3f} [{lo:+.3f}, {hi:+.3f}]",
+                         f"{c['diff_weighted']:+.3f}", f"{c['diff_without_storm']:+.3f}",
+                         f"{c['windows_a_better']} of {c['n_windows']}"])
+        a_(table(rows, ["comparison", "windows", "unweighted diff [95%]", "weighted diff",
+                        "without 2022-08-08", "windows won"]))
+        a_(f"\nVerdict under the rule fixed before the run ({fi['rule']['text']}): "
+           f"**{fi['rule']['verdict']}**.\n")
+
+    # ---- all four views
+    a_("\n## Every validation view\n")
+    a_("PR-AUC under four ways of holding data out.\n\n")
+    views = [v for v in ["window", "spatial", "temporal", "random"] if v in base["views"]]
+    rows = []
+    for k in prods + ["B1_lhasa_v1_ari7_pct", "B2_window_wetness_only", "B3_static_only"]:
+        if k not in base["views"]["window"]:
+            continue
+        rows.append([LABEL.get(k, k)]
+                    + [f"{base['views'][v][k]['pr_auc']:.3f}" for v in views])
+    a_(table(rows, [""] + views))
+    a_("\n" + "\n".join(f"- **{v}**: {VIEW_NOTE[v]}" for v in views) + "\n")
+
+    # ---- every run, kept or not (R8-3, R8-4)
+    runs_p = R / "runs.tsv"
+    if runs_p.exists():
+        a_("\n## Every run\n")
+        a_(f"From `results/runs.tsv`. This page is built from **{tag}**. The other runs were "
+           "superseded or discarded, and their folders are no longer kept; det@1% is the PARDIG "
+           "minus IMERG Final difference on all negatives, window view, read from the run's "
+           "`imerg_final_all.json` where the folder exists and from `results/runs.tsv` (filled "
+           "from the folder or the journal) where it does not. The superseded runs score 746 "
+           "positive cell-windows from labels made before the geocoder was deterministic "
+           "(c34c03d); the headline scores the deterministic set, so their numbers differ for "
+           "that reason alone.\n")
+        rows = []
+        with runs_p.open(encoding="utf-8") as fh:
+            for r in csv.DictReader(fh, delimiter="\t"):
+                f = R / "raw" / r["tag"] / "imerg_final_all.json"
+                det, scored = r["det1_point"] or "-", "-"
+                if r["det1_ci"]:
+                    det += f" ({r['det1_ci']})"
+                if f.exists():
+                    d = json.loads(f.read_text())
+                    m = d["paired_bootstrap_window_view"]["pardig_utc_minus_imerg_final"]
+                    det, scored = diff_cell(m["metrics"]["detection@1%"]), f"{d['positives']:,}"
+                where = f"`results/raw/{r['tag']}/`" if f.parent.exists() else "not kept"
+                rows.append([r["tag"] + (" **(this page)**" if r["tag"] == tag else ""),
+                             r["status"], r["labels"], scored, det, where, r["why"]])
+        a_(table(rows, ["run", "status", "label set", "positives scored", "det@1%", "files",
+                        "why"]))
+
+    # ---- provenance of every input
+    a_("\n## Inputs\n")
+    rows = []
+    for f, what in [("features/pardig_daily_meta.json", "PARDIG"),
+                    ("features/pardig_utc_daily_meta.json", "PARDIG (UTC days, IMERG rows)"),
+                    ("features/era5_daily_meta.json", "ERA5"),
+                    ("features/imerg_final_daily_meta.json", "IMERG Final"),
+                    ("features/imerg_early_daily_meta.json", "IMERG Early"),
+                    ("features/terrain_meta.json", "terrain")]:
+        p = R / f
+        if not p.exists():
+            continue
+        d = json.loads(p.read_text())
+        secs = d.get("wall_s") or d.get("pull_s")
+        rows.append([what,
+                     str(d.get("store") or d.get("route") or d.get("source", ""))[:60],
+                     f"{secs:.0f} s" if secs else "",
+                     f"{d.get('cost_usd', 0):.2f}"])
+    a_(table(rows, ["input", "route", "wall time", "USD"]))
+    a_("\nTotal spend for the study: **USD 0.00**. No VM, no bucket, no GPU.\n")
+
+    out = pathlib.Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    text = "\n".join(L)
+    out.write_text(text, encoding="utf-8")
+    print(f"wrote {out} ({len(text)} bytes) from {raw}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,27 @@
+{
+ "source": "Copernicus DEM GLO-30 via /vsicurl, anonymous",
+ "licence": "Copernicus DEM licence: modified-data attribution required; see docs/brief.md 'Confidentiality terms'",
+ "tiles_tried": 30,
+ "tiles_found": 27,
+ "tiles_absent": [
+  "N33E125",
+  "N33E127",
+  "N38E129"
+ ],
+ "grid": [
+  58,
+  44
+ ],
+ "cells_total": 2552,
+ "cells_land": 1206,
+ "pixels_binned": 299543220,
+ "slope_mean_median_land": 16.57,
+ "cells_slope_gt10": 972,
+ "cells_slope_gt15": 711,
+ "relief_max_m": 1696.0,
+ "wall_s": 162.3,
+ "peak_rss_mb": 1326.1,
+ "out": "results/features/terrain_0p1.npz",
+ "out_mb": 0.06,
+ "parked": "flow-accumulation TWI and slope length; see docs/notes.md"
+}

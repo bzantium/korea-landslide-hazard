@@ -1,0 +1,143 @@
+{
+ "product": "era5_total_precipitation",
+ "route": "raw netCDF-3 byte range over https, no account",
+ "url_pattern": "https://storage.googleapis.com/gcp-public-data-arco-era5/raw/date-variable-single_level/{y:04d}/{m:02d}/{d:02d}/total_precipitation/surface.nc",
+ "verified_against": [
+  {
+   "day": "2016-07-17",
+   "offset": 9808,
+   "shape": [
+    24,
+    721,
+    1440
+   ],
+   "max_abs_diff_mm": 0.0,
+   "file_mb": 49.8
+  },
+  {
+   "day": "2017-07-17",
+   "offset": 9808,
+   "shape": [
+    24,
+    721,
+    1440
+   ],
+   "max_abs_diff_mm": 0.0,
+   "file_mb": 49.8
+  },
+  {
+   "day": "2018-07-17",
+   "offset": 9808,
+   "shape": [
+    24,
+    721,
+    1440
+   ],
+   "max_abs_diff_mm": 0.0,
+   "file_mb": 49.8
+  },
+  {
+   "day": "2019-07-17",
+   "offset": 9808,
+   "shape": [
+    24,
+    721,
+    1440
+   ],
+   "max_abs_diff_mm": 0.0,
+   "file_mb": 49.8
+  },
+  {
+   "day": "2020-07-17",
+   "offset": 9808,
+   "shape": [
+    24,
+    721,
+    1440
+   ],
+   "max_abs_diff_mm": 0.0,
+   "file_mb": 49.8
+  },
+  {
+   "day": "2021-07-17",
+   "offset": 9808,
+   "shape": [
+    24,
+    721,
+    1440
+   ],
+   "max_abs_diff_mm": 0.0,
+   "file_mb": 49.8
+  },
+  {
+   "day": "2022-07-17",
+   "offset": 9808,
+   "shape": [
+    24,
+    721,
+    1440
+   ],
+   "max_abs_diff_mm": 0.0,
+   "file_mb": 49.8
+  },
+  {
+   "day": "2023-07-17",
+   "offset": 9812,
+   "shape": [
+    24,
+    721,
+    1440
+   ],
+   "max_abs_diff_mm": 0.0,
+   "file_mb": 49.8
+  },
+  {
+   "day": "2024-07-17",
+   "offset": 9592,
+   "shape": [
+    24,
+    721,
+    1440
+   ],
+   "max_abs_diff_mm": 0.0,
+   "file_mb": 49.8
+  },
+  {
+   "day": "2025-07-17",
+   "offset": 9648,
+   "shape": [
+    24,
+    721,
+    1440
+   ],
+   "max_abs_diff_mm": 0.0,
+   "file_mb": 49.8
+  }
+ ],
+ "data_offsets_seen": [
+  9592,
+  9648,
+  9808,
+  9812
+ ],
+ "days_in_range": 3653,
+ "days_pulled": 2140,
+ "pull_s": 1244.3,
+ "months_fetched": [
+  4,
+  10
+ ],
+ "months_note": "out-of-season days are zero-filled and asserted unread; the percentile base is Jun-Sep",
+ "requests": 53500,
+ "native_grid": "0.25 deg, upsampled to the PARDIG 0.1 deg grid by nearest neighbour",
+ "subdaily": false,
+ "accumulation": "tp at hour t covers the hour ending at t; KST day D sums the 24 values ending 16:00 UTC on D-1 through 15:00 UTC on D",
+ "kst_days": 3652,
+ "day_first": "2016-01-02",
+ "day_last": "2025-12-31",
+ "korea_max_mm_day": 240.4,
+ "out": "results/features/era5_daily.npz",
+ "out_mb": 7.1,
+ "licence": "Copernicus Climate Change Service / ECMWF ERA5, free and open",
+ "cost_usd": 0.0
+}

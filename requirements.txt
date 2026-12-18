@@ -1,0 +1,7 @@
+# Full environment for the README's Reproduce section, Python 3.15
+-r requirements-probe.txt
+pandas==3.1.2
+pyarrow==26.0.1
+scikit-learn==1.10.0
+shapely==2.2.0
+plotkit @ git+https://github.com/bzantium/plotkit@5091ac7e9991fe5f88df5d3a9a75dc0ca1fe0aa3

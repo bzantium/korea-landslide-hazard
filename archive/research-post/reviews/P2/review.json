@@ -1,0 +1,162 @@
+{
+ "round": "P2",
+ "stage": "plan",
+ "date": "2026-12-17",
+ "gaps": [
+  {
+   "kind": "experiment",
+   "severity": "high",
+   "claim": "The rain-matched negative set behind the post's turn (H2, and the Early rain-matched row of H3) is chosen using PARDIG's own rainfall. run_comparison.py sets ref = products[0] (pardig_utc in every saved run) and keeps a negative window only if its PARDIG w_acc1d maximum reaches the 10th percentile of the event windows. A negative that IMERG sees as wet and PARDIG sees as dry is dropped, and the reverse kind is kept, so both arms are scored on a set conditioned on one arm's measurement. On this set IMERG Final's det@1% falls from 0.456 to 0.083, while PARDIG's falls only from 0.617 to 0.472. The +0.262 that turns the post may partly come from how the set was chosen.",
+   "evidence": "eval/run_comparison.py:258-264 (ref = products[0]; pos_max/neg_max from f\"{ref}_w_acc1d\"); results/comparison_imerg_rainmatched.json and comparison_early_rainmatched.json list products ['pardig_utc', ...]; imerg_final detection@1% 0.083 against 0.456 in comparison_imerg.json; docs/plan.md E2 setup does not say whose rainfall does the matching",
+   "action": "Rerun E2 and the Early rain-matched arm with negatives matched three ways: on IMERG Final's rainfall (reverse the product order or add a --match-on flag), on ERA5 as a neutral product, and only where both products agree the window is wet (or on the union). Report the difference and its interval for each. Keep H2 in the body only if it clears zero under the neutral or IMERG-based matching. Name the matching product in the plan row and in one sentence of the post.",
+   "cost": "this machine's CPU, about 0.3 h",
+   "where": "body",
+   "lens": "method, promise",
+   "verified": true,
+   "verdict": "Confirmed. In eval/run_comparison.py, under negatives=='rain_matched', the code sets ref=products[0] and thresholds pos_max/neg_max on f'{ref}_w_acc1d'. Both rain-matched JSONs list pardig_utc first, so only PARDIG's rainfall picks the 81-window negative set. Going from all negatives to the matched set, IMERG Final det@1% falls 0.456 to 0.083 and det@2% 0.713 to 0.358, while PARDIG goes 0.617 to 0.472 and 0.779 to 0.635. That uneven drop is what you would see if the selection favoured PARDIG. The turn (H2 +0.262) is the post's headline and the promise rests on it, so a rerun matched on IMERG or a neutral product is required, and the post has to say which product did the matching."
+  },
+  {
+   "kind": "experiment",
+   "severity": "high",
+   "claim": "H6 (WeatherNext 2 three days ahead ranks cells at least as well as ECMWF ENS one day ahead) holds only on the positive-weighted within-window AUC. With six windows, that weighting is mostly one storm: 82 of the 133 positives in the 2022 windows sit in the 2022-08-08 window. On the unweighted mean over windows, already saved, WN2 at 3 days scores 0.707 against ENS at 1 day 0.732, so the hypothesis as written is false. ENS at 3 days also scores 5 windows, not 6. E9b's bootstrap over 6 windows cannot fix a result that is one storm.",
+   "evidence": "results/forecast_fgn.json lead 3d ensemble_mean_24h auc_weighted 0.830, auc_mean 0.707; results/forecast_ifs_ens_2022.json lead 1d auc_weighted 0.746, auc_mean 0.732; lead 3d groups 5; labels/raw/positives.parquet 2022 counts 1/9/6/82/2/33",
+   "action": "Choose the H6 metric in plan.md before E9b runs, and report weighted and unweighted AUC plus a leave-2022-08-08-out value. Rewrite the 'Three days ahead' section as a single-storm case study (Seoul, August 2022) unless the unweighted and leave-one-out numbers agree. Score ENS at 3 days on the same 6 windows or drop that lead.",
+   "cost": "this machine's CPU, about 0.1 h",
+   "where": "body",
+   "lens": "method",
+   "verified": true,
+   "verdict": "Confirmed from the saved JSON. WN2 at 3 days: auc_weighted 0.830, auc_mean 0.707. ENS at 1 day: weighted 0.746, mean 0.732. So on the unweighted mean H6 fails. ENS at 3 days scores only 5 groups and 130 positives. The 2022-08-08 window has 82 of the 2022 positives (131 scored), about 63%, so the weighted AUC is mostly that one storm. post-draft spine item 7 calls this 'the sharpest result in the study', which makes it a headline claim the data does not support as written."
+  },
+  {
+   "kind": "experiment",
+   "severity": "high",
+   "claim": "The puzzle 'the first answer was no' holds only at the 2% budget. On the same all-negatives window view, PARDIG leads IMERG Final by 0.16 at det@1% (0.617 against 0.456) and triples PR-AUC (0.333 against 0.109). Neither has an interval. A reader who sees the budget table will ask whether the null result is just a choice of operating point.",
+   "evidence": "results/comparison_imerg.json window view: pardig_utc pr_auc 0.333, detection@1% 0.617; imerg_final pr_auc 0.109, detection@1% 0.456. paired_bootstrap() in eval/run_comparison.py computes only detection at budget=0.02.",
+   "action": "Extend the paired bootstrap over windows to PR-AUC and det@1%/5% for E1 and E2. If the PR-AUC interval on all negatives excludes zero, reframe the puzzle as 'the gap at a realistic warning budget is within noise' instead of 'no'.",
+   "cost": "CPU, about 0.1 h",
+   "where": "body",
+   "lens": "promise",
+   "verified": true,
+   "verdict": "Confirmed. On all negatives, the saved window view gives PARDIG det@1% 0.617 against 0.456 and PR-AUC 0.333 against 0.109. paired_bootstrap() only computes detection at budget=0.02, so neither difference has an interval. The promise says PARDIG helps 'only once the question is hard'. If PR-AUC or det@1% already separates the products on easy negatives, both that 'only' and the 'first answer is null' beat would fail. The headline depends on this check, so it is more than a repo rigor note."
+  },
+  {
+   "kind": "experiment",
+   "severity": "medium",
+   "claim": "'Inside a storm detection collapses' (0.779 to 0.131) is largely caused by the 2% budget. Within a window, 2% of about 1,206 cells is about 24 flagged cells. The two biggest windows hold 200 and 172 positive cells, so no score could catch more than about 0.38 of positives overall. PARDIG's 0.131 should be read against that ceiling, and its within-window AUC (0.875) does not look like a collapse. Only the within-block AUC (0.686 against 0.633) actually supports 'not which hillside'.",
+   "evidence": "eval/run_comparison.py within_window(): n_flag = round(budget*len(ss)) per window. Positive cells per window in labels/raw/positives.parquet: 2023-07-09 200, 2025-07-16 172, 2022-08-08 82, 2024-07-08 82. 226,728 rows / 188 windows = 1,206 cells per window; ceiling about 0.378. docs/results.md 'Inside a storm' table: det@2% in window 0.131, AUC 0.875.",
+   "action": "For each within-window row, report the oracle ceiling (or detection divided by it), or use a budget set by each window's positive count. Build the 'Which storm, not which hillside' section on within-block AUC and normalized detection, not raw within-window det@2%.",
+   "cost": "CPU, under 0.1 h",
+   "where": "body",
+   "lens": "promise",
+   "verified": true,
+   "verdict": "Confirmed. within_window() flags round(0.02*len) cells per window, about 24 of 1,206. Summing min(positives, 24) over the 24 windows gives about 288 of 746 catchable, so the best possible score is about 0.39. PARDIG's 0.131 is therefore about a third of what is reachable, not a collapse from 0.779, and its in-window AUC is 0.875. The promise's 'which hillside' clause still stands on the within-block AUC (0.686 and 0.633), so the conclusion holds. But the deflation step (spine 5, 'almost all the apparent skill is knowing which storm') presents raw det@2% without this ceiling, so what the post shows needs to change."
+  },
+  {
+   "kind": "experiment",
+   "severity": "medium",
+   "claim": "The main question says the landslide model is held fixed, but the trees are refit for each product. The one truly fixed model, the unfitted LHASA v1 ari7-percentile rule, is scored only on PARDIG. That rule ties the fitted model (0.796 against 0.779), so running it on IMERG Final and Early is the cleanest version of the swap, and it is missing.",
+   "evidence": "eval/run_comparison.py: b1col = f\"{ref}_w_ari7_pct\" with ref = products[0] only. docs/results.md tables have a single 'LHASA v1 rule (unfitted)' row, computed on PARDIG.",
+   "action": "Score the v1 rule on every product's w_ari7_pct, with all and with rain-matched negatives, and bootstrap rule(PARDIG) minus rule(IMERG). Add one row to the negative-set table.",
+   "cost": "CPU, under 0.1 h",
+   "where": "repo",
+   "lens": "promise",
+   "verified": true,
+   "verdict": "Confirmed. b1col = f'{ref}_w_ari7_pct' with ref=products[0], so the unfitted LHASA v1 rule is scored only on PARDIG, and results.md has a single rule row. Refitting the same model spec for each product is a fair reading of 'model held fixed', so the headline is not confounded. Still, a fixed rule run on each product is a cheap and obvious control that a reader would ask for, given that the rule ties the fitted model. It belongs as one table row plus at most one sentence, not a body change."
+  },
+  {
+   "kind": "experiment",
+   "severity": "medium",
+   "claim": "Window length differs systematically between classes. Every negative window is exactly 3 days; positive windows run 1 to 12 days, and the 10-, 11- and 12-day windows hold 1,048 of the landslide records. w_total and the window maxima (w_acc1d, w_acc3d, w_ari7) grow with window length by construction, so 'storm or ordinary day' is partly 'long window or 3-day block', which inflates both arms and may squeeze the H1 difference against a ceiling. The rain-matched filter favours long windows the same way. E13's plus-or-minus one day does not remove this mismatch.",
+   "evidence": "rain/build_window_features.py docstring lines 22-29 (negatives cut to median length 3 days); results/features/windows_pardig_utc.parquet win_days: negatives all 3, positives 1-12, mean 3.96 (2022-08-08 10 d, 2023-07-09 11 d, 2025-08-03 12 d)",
+   "action": "Rerun E1 and E2 with negatives matched to the positive length distribution, or with length-invariant features (drop w_total or divide by win_days), or with fixed 3-day windows anchored on each window's peak-rain day. Report whether the H1/H2 differences and the window-wetness floor move. This could replace E13 as the window-edge check.",
+   "cost": "this machine's CPU, about 0.3-0.4 h",
+   "where": "repo",
+   "lens": "method, promise",
+   "verified": true,
+   "verdict": "Confirmed in the data. In windows_pardig_utc.parquet every negative block is exactly 3 days (418,528 rows). Labelled windows run from 1 to 12 days, and the 10-, 11- and 12-day windows (2022-08-08, 2023-07-09, 2025-08-03) hold 334+676+38 = 1,048 records. build_window_features.py takes w_total as a sum over the window, and w_acc1d, w_acc3d and w_ari7 as maxima over the window's days, so a longer window gets larger values by construction. eval/run_comparison.py sets y=0 for non-event blocks next to these longer event windows. The rain-matched filter (max w_acc1d >= p10 of event-window maxima) also favours long windows. Both products share the same lengths and the comparison is paired, so this is not a confound between products. It can still inflate both arms and push the H1 gap toward the ceiling, and it shapes the all-vs-rain-matched contrast that the promise's turn rests on. Within-window H4 is unaffected because every cell in a window has the same length. A landslide reader would ask about this. E13's ±1 day does not test it. The fix is a robustness run (length-matched negatives or length-normalised features) reported in the repo, plus at most one sentence in the post. Medium, unless the rerun moves H2."
+  },
+  {
+   "kind": "code",
+   "severity": "medium",
+   "claim": "Two ERA5 result files disagree, and the brief quotes the older one. comparison_era5.json (17:43) gives PARDIG minus ERA5 = +0.413 [+0.121, +0.758] with ERA5 at 0.409; comparison_era5_arm.json (18:53), same rows and features, gives +0.320 [+0.067, +0.582] with ERA5 at 0.491. The ERA5 inputs changed between runs. H7 and E4 cite +0.413, and E4b would write ERA5 rows from whichever file it globs.",
+   "evidence": "results/comparison_era5.json, results/comparison_era5_arm.json (views.window.era5 detection@2% 0.409 against 0.491); docs/brief.md H7; docs/plan.md E4",
+   "action": "Find which ERA5 extraction is current, delete or rename the stale JSON, point E4b at a single named file, correct H7 and E4 to the current interval, and record in the ledger what changed.",
+   "cost": "",
+   "where": "repo",
+   "lens": "method",
+   "verified": true,
+   "verdict": "The files bear this out. comparison_era5.json (17:43) has ERA5 det@2% at 0.409 and ROC 0.742, with PARDIG-ERA5 = +0.413 [+0.121, +0.758]. comparison_era5_arm.json (18:53) has the same 226,728 rows, the same 746 positives and the same PARDIG metrics, but ERA5 det@2% at 0.491 and ROC 0.958, giving +0.320 [+0.067, +0.582]. The ERA5 inputs (era5_daily.npz, windows_era5.parquet and their meta files) are all newer than comparison_era5.json, so ERA5 was re-extracted and the older file is stale. Even so, brief H7 and plan E4 quote +0.413. H7 still holds, since the current interval also excludes zero. H7 is marked 'repo only', and the post draft mentions ERA5 only in one event example, so no headline in the body depends on it. The fix is a repo cleanup: keep one file, correct H7 and E4, and point E4b at the named file. That makes it medium, not high."
+  },
+  {
+   "kind": "scope",
+   "severity": "medium",
+   "claim": "Park E12, the KLES two-tank index. It is the biggest open row (0.5 of 1.3 open CPU hours), needs hourly PARDIG per cell while the feature store has only daily arrays, and means rebuilding Korea's operational model from published parameters, the same faithfulness problem that cut the LHASA booster (D1-14). Its result goes into one repo note, and the promise is about swapping rain products, not ranking baselines; E6 already covers the published-rule comparison.",
+   "evidence": "docs/plan.md E12 row (repo, 0.5 h); results/features/ holds only *_daily.npz; docs/journal.md line 163 leaves the call to this review; brief Structure has no KLES section",
+   "action": "Move E12 to parked (with E17) with the reason. Add one clause to the ending's limitation sentence: 'Korea's KLES index was not reproduced here.' Note in the brief that S2's B2 clause is superseded by the plan.",
+   "cost": "",
+   "where": "repo",
+   "lens": "scope",
+   "verified": true,
+   "verdict": "Confirmed. plan.md E12 costs 0.5 of the 1.3 open CPU hours and serves only a repo note. results/features/ holds only daily PARDIG arrays (pardig_daily, pardig_utc_daily), so the tank model would need a new hourly extraction. The brief's Structure has no KLES section, and E6 already carries the published-rule comparison. One part of the gap overstates: KLES parameters are published (Lee et al. 2015), so the faithfulness problem is weaker than the LHASA booster's missing gwetprof (D1-14). The real issue is cost against payoff. Gate A's S2 does name B2, but the brief says its new top fields win where they disagree, and journal line 163 leaves this call to the plan review. Parking it is a side question to park, so medium. The fix is a repo plan change plus at most one limitation clause in the post."
+  },
+  {
+   "kind": "experiment",
+   "severity": "low",
+   "claim": "The day boundary alone moves PARDIG's det@2% about as much as the headline swap. PARDIG on KST days scores 0.830 and on UTC days 0.779 on the same rows, a gap of 0.051; PARDIG UTC against IMERG Final is 0.779 against 0.713, a gap of 0.066. The plan has no noise floor for preprocessing choices, so a reader cannot tell whether the H1 and H3 gaps exceed an arbitrary preprocessing decision.",
+   "evidence": "results/comparison_era5_arm.json views.window.pardig detection@2% 0.830 against results/comparison.json views.window.pardig_utc 0.779 (both 226,728 rows, same features and folds)",
+   "action": "Add a plan row reporting PARDIG KST minus PARDIG UTC with the same paired bootstrap, as a same-product floor next to E1 and E3. Fold it into E13 so window-edge and day-edge checks give one noise-floor sentence.",
+   "cost": "this machine's CPU, about 0.1 h",
+   "where": "repo",
+   "lens": "method",
+   "verified": true,
+   "verdict": "The numbers check out. comparison_era5_arm.json gives PARDIG (KST) det@2% = 0.830 and comparison.json gives PARDIG UTC = 0.779, both on 226,728 rows with 746 positives and the same features. Calling this a 'noise floor' is the wrong frame, though. extract_pardig.py and extract_imerg.py show the switch to UTC is deliberate: it matches IMERG's daily product. Both arms of E1 and E3 sit on the same UTC convention, so a shared day-boundary shift does not confound the paired difference. The paired bootstrap over windows already measures noise for that difference. The KST-UTC gap is mostly the cost of misaligning rain with KST-dated labels, not an arbitrary choice that adds variance between products. The H3 and H2 intervals exclude zero, and H1 is already reported as not shown, so no headline depends on this. Still worth a repo note: it explains why two different PARDIG numbers appear (0.830 in the ERA5 arm, 0.779 in the IMERG arm), and that the IMERG comparison pays about 0.05 for the UTC alignment. Optionally add a paired KST-UTC bootstrap. Low."
+  },
+  {
+   "kind": "scope",
+   "severity": "low",
+   "claim": "Cut E14, the reliability diagram, and mark the demo-era S4 clauses (reliability diagram, leave-region-out by 시도, provenance breakdown) superseded by the plan. The post promises relative ranking only and rules out a probability claim, so a calibration diagram feeds no sentence and invites a reading the post disowns. Log loss is already in comparison.json.",
+   "evidence": "docs/plan.md E14 serves 'repo docs only'; brief 'Out of scope' excludes cell-level prediction; brief S4 still 'stands unchanged' and asks for a reliability diagram and provenance breakdown, though E16 already dropped provenance",
+   "action": "Close E14 as cut. Add one line under S2/S4 in docs/brief.md: plan.md E1-E15 supersede these clauses (spatial view = 1 deg blocks per E8, no provenance, no reliability diagram).",
+   "cost": "",
+   "where": "repo",
+   "lens": "scope",
+   "verified": true,
+   "verdict": "Partly real. E14 costs only 0.05 h and is already marked repo docs only, so it takes almost none of the cap and changes nothing in the post. Cutting it is a small trim. The real problem is doc consistency: brief line 420 says S4 'stands unchanged', yet S4 asks for leave-region-out by 시도 (plan E8 uses 1 deg blocks), a provenance breakdown (E16 dropped it) and a reliability diagram. A one-line supersede note in the brief fixes this. The claim that a calibration diagram would invite a probability reading is fair but minor, since it lives only in the repo. Low, repo."
+  },
+  {
+   "kind": "scope",
+   "severity": "low",
+   "claim": "Park E13 (window edges ±1 day). It rebuilds window features twice and reruns E1 and E2 (0.4 h) for one repo sentence. The windows are the source's declarations, not tuned, and the post's turn comes from the negative set, not window boundaries.",
+   "evidence": "docs/plan.md E13 row (repo, 'one sentence', 0.4 h); brief H1/H2 falsifiers depend on the negative set only",
+   "action": "Move E13 to parked, noting the windows are the source's 재난구분 declarations used as given.",
+   "cost": "",
+   "where": "repo",
+   "lens": "scope",
+   "verified": false
+  },
+  {
+   "kind": "scope",
+   "severity": "low",
+   "claim": "The second half of E9b, ENS on all 22 windows to check 2022 is not unusual, is already measured; only a read of the existing file is needed.",
+   "evidence": "results/forecast_ifs_ens.json: windows_covered 22, leads.1d.ensemble_mean_24h.within_window.auc_weighted 0.733 (against 0.746 on the 6 windows of 2022)",
+   "action": "Cut E9b down to the paired bootstrap over the 6 windows and cite the existing 22-window number for the 2022 check.",
+   "cost": "",
+   "where": "repo",
+   "lens": "scope",
+   "verified": false
+  },
+  {
+   "kind": "scope",
+   "severity": "low",
+   "claim": "E15 (rerun Early with PARDIG masked on the 9 days Early is missing) is a fourth-level check on a secondary arm; a footnote stating the gap does the same job.",
+   "evidence": "docs/plan.md E15 row ('the Early row's footnote', 0.2 h); E3 setup already says the 9 missing days are skipped by nan-aware maxima",
+   "action": "Close E15 with a footnote giving the count (9 of about 1,220 Jun-Sep days), or keep it only if time is spare.",
+   "cost": "",
+   "where": "repo",
+   "lens": "scope",
+   "verified": false
+  }
+ ],
+ "dropped": 0,
+ "unverified": 0
+}

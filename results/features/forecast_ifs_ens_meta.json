@@ -1,0 +1,29 @@
+{
+ "source": "ifs_ens",
+ "what": "ECMWF ENS, 50 members",
+ "url": "gs://weatherbench2/datasets/ifs_ens/2016-2024-1440x721.zarr",
+ "licence": "TIGGE terms: research and education only",
+ "var": "total_precipitation_24hr",
+ "leads_days": [
+  1,
+  2,
+  3
+ ],
+ "thresholds_mm": [
+  20.0,
+  50.0
+ ],
+ "windows_total": 24,
+ "windows_covered": 22,
+ "windows_skipped": [
+  "2025-07-16",
+  "2025-08-03"
+ ],
+ "chunk_reads": 234,
+ "wall_s": 1400.6,
+ "note": "ensemble mean and exceedance probability only; no percentile against a forecast climatology, because one year of WeatherNext 2 is not a climatology and borrowing PARDIG's would compare a forecast against another product's distribution",
+ "realtime": "not possible for this owner: WeatherNext real-time terms list Korea among restricted countries. This is a backtest on an open archive.",
+ "cost_usd": 0.0,
+ "out": "results/features/forecast_ifs_ens.npz",
+ "out_mb": 0.19
+}

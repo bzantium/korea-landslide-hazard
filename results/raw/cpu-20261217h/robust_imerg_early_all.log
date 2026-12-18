@@ -1,0 +1,73 @@
+{
+ "summary": {
+  "detection@1%": {
+   "full": 0.22983870967741932,
+   "ci_lo": 0.074427654243658,
+   "ci_hi": 0.3449152621106008,
+   "excludes_zero": true,
+   "jackknife_min": 0.17189631650750348,
+   "jackknife_min_window": "2025-08-03_2025-08-14",
+   "jackknife_max": 0.2438692098092643,
+   "jackknife_max_window": "2024-09-19_2024-09-21",
+   "seed_min": 0.11155913978494625,
+   "seed_min_seed": 20261220,
+   "seed_max": 0.282258064516129,
+   "seed_max_seed": 20261222
+  },
+  "detection@2%": {
+   "full": 0.17607526881720426,
+   "ci_lo": 0.02588977727013138,
+   "ci_hi": 0.2745515679245816,
+   "excludes_zero": true,
+   "jackknife_min": 0.12960436562073674,
+   "jackknife_min_window": "2025-08-03_2025-08-14",
+   "jackknife_max": 0.1942771084337349,
+   "jackknife_max_window": "2024-07-08_2024-07-10",
+   "seed_min": 0.1411290322580645,
+   "seed_min_seed": 20261220,
+   "seed_max": 0.18279569892473113,
+   "seed_max_seed": 20261218
+  },
+  "detection@5%": {
+   "full": 0.05241935483870974,
+   "ci_lo": 0.014968942711591696,
+   "ci_hi": 0.1520258575197887,
+   "excludes_zero": true,
+   "jackknife_min": 0.03967168262653897,
+   "jackknife_min_window": "2023-06-27_2023-06-30",
+   "jackknife_max": 0.07142857142857151,
+   "jackknife_max_window": "2023-07-09_2023-07-19",
+   "seed_min": 0.045698924731182866,
+   "seed_min_seed": 20261218,
+   "seed_max": 0.05913978494623662,
+   "seed_max_seed": 20261222
+  },
+  "pr_auc": {
+   "full": 0.18178154509628447,
+   "ci_lo": 0.04045017895436316,
+   "ci_hi": 0.2760709294533523,
+   "excludes_zero": true,
+   "jackknife_min": 0.13664408642877085,
+   "jackknife_min_window": "2023-07-09_2023-07-19",
+   "jackknife_max": 0.2069022499187236,
+   "jackknife_max_window": "2024-09-19_2024-09-21",
+   "seed_min": 0.15733837054301236,
+   "seed_min_seed": 20261220,
+   "seed_max": 0.2286778877737184,
+   "seed_max_seed": 20261221
+  }
+ },
+ "rule": {
+  "applies_to": [
+   "detection@1%",
+   "detection@2%",
+   "detection@5%",
+   "pr_auc"
+  ],
+  "violations": [],
+  "holds": true
+ },
+ "within_storm": null,
+ "within_storm_levels": null,
+ "temporal": {}
+}

@@ -1,0 +1,20 @@
+{
+ "store": "gs://pardig_1/NRT/zarr_rechunked_as_timeseries/2016_to_2025/predictions.zarr",
+ "open_s": 1.68,
+ "wall_s": 78.0,
+ "mb_decoded": 3579.5,
+ "cells": [
+  58,
+  44
+ ],
+ "days": 3653,
+ "day_first": "2016-01-01",
+ "day_last": "2025-12-31",
+ "peak_mm_h_seen": 75.0,
+ "cap_mm_h": 75.0,
+ "tiles": 108,
+ "out": "results/features/pardig_utc_daily.npz",
+ "out_mb": 36.5,
+ "day_convention": "utc",
+ "convention": "UTC calendar day; precipitation m/h x 1000 = mm/h"
+}

@@ -1,0 +1,97 @@
+{
+ "round": "R7",
+ "stage": "repo",
+ "mode": "fix",
+ "date": "2026-12-17",
+ "redactions": "Local paths in the reviewers' text are written as /home/<user> and /tmp/claude-<uid> so this file does not repeat what R7-3 reports.",
+ "gaps": [
+  {
+   "kind": "reproduce",
+   "severity": "high",
+   "lens": "reproduce",
+   "claim": "The first Reproduce step fails on the file data.go.kr serves. Dataset 15125006 downloads as a zip, `산림청_최근 5년간 전국 산사태 발생 이력_20250101.zip`, which holds a .brf braille file and `전국 산사태 발생 이력(21년~25년).csv`. That CSV is CP949-encoded, but `labels/load_kfs_csv.py` calls `pd.read_csv(a.csv, dtype=str)` with the default UTF-8 (its docstring says 'reads the CSV (UTF-8)'), so a newcomer who follows the README crashes before any label exists. After `iconv -f cp949 -t utf-8`, the output parquet matches the owner's labels/raw/kfs_15125006.parquet exactly (5118x17, equals=True), so the owner must have converted the file by hand. Neither the README nor the repo says so.",
+   "evidence": "Anonymous download from the data.go.kr fileDownload endpoint: Content-Disposition filename is the .zip above; `file` on the extracted CSV gives bytes 0xBF 0xAC... (CP949). `python labels/load_kfs_csv.py \"전국 산사태 발생 이력(21년~25년).csv\"` gives `UnicodeDecodeError: 'utf-8' codec can't decode byte 0xbf in position 0: invalid start byte` (pandas/_libs/parsers.pyx _get_header). The same file after iconv to UTF-8 runs and prints `windows: 24`. `git grep -i 'iconv\\|cp949\\|euc-kr'` over docs/ and labels/ finds nothing.",
+   "action": "Read the file with encoding='cp949' (fall back to utf-8-sig), and accept the .zip directly or document the unzip. Update the README line to `python labels/load_kfs_csv.py <the downloaded .zip or the CSV inside it>`.",
+   "verified": true,
+   "verdict": "Confirmed. labels/load_kfs_csv.py line 105 is `pd.read_csv(a.csv, dtype=str)` with no encoding argument, and its docstring says 'reads the CSV (UTF-8)'. I checked the extracted data.go.kr file in the scratchpad (`전국 산사태 발생 이력(21년~25년).csv`, taken from `산림청_최근 5년간 전국 산사태 발생 이력_20250101.zip`). It starts with bytes bf ac b5 b5. Decoding it as UTF-8 fails with \"can't decode byte 0xbf in position 0\". Decoding it as cp949 gives the expected header (연도,순번,재난구분,...). The README Reproduce step `python labels/load_kfs_csv.py <the CSV you downloaded>` mentions neither the zip nor a conversion, and grep finds no cp949, iconv or encoding handling for the input anywhere. So the first Reproduce command fails on the file as served. That is high under the rubric."
+  },
+  {
+   "kind": "provenance",
+   "severity": "high",
+   "lens": "reproduce, provenance, code",
+   "claim": "The evaluation-set and label numbers come from results/labels/*.json, and .gitignore keeps that folder out of the repo. This covers 4,928 of 5,118 placed (96.3%), 760 positive cell-windows, the 1.38 / 2.3 km geocoding error and 96% with a village (리) address, plus the post's 2,599 records for July 2025 and 3,548 for the two largest windows (the per-window counts can also be traced through win_landslides in the committed windows_*.parquet). Nobody who clones the repo has a file to check them against, and in a fresh clone eval/write_results.py crashes with FileNotFoundError until the reader has fetched the KOGL labels and run the geocoder. docs/results.md says the label tables are 'pinned by the commits that added them (labels a4474ee)', but a4474ee added no label file, and no commit ever tracked results/labels/. The README data table says 'only counts and window-level totals are committed', which is not true.",
+   "evidence": "`git check-ignore -v results/labels/acceptance.json` gives `.gitignore:30:results/labels/`. `git log --all -- 'results/labels/*'` is empty. `git show --stat a4474ee` lists no labels file. eval/write_results.py:98 reads labels/acceptance.json, and lines 118-121 write the 'pinned by ... a4474ee' sentence (docs/results.md:9). labels/load_kfs_csv.py:12-13 calls results/labels/ summaries 'NON-LOCATION ... safe to commit'. grep for 4928 or 1.38 in results/raw/cpu-20261217h/*.json finds nothing. The post's 2,599 and 3,548 appear only in docs/journal.md:413 and docs/brief.md, which cite the ignored labels_summary.json. In a fresh clone write_results.py raised FileNotFoundError: results/labels/acceptance.json. The three label scripts regenerate the same values in the clone (S1 verdict FULL, positives.parquet equal to the owner's).",
+   "action": "Commit the count-only summaries (labels_summary.json, geocode_summary.json, acceptance.json) after checking they hold no API output or point locations, either by narrowing the ignore rule to the label-API outputs it was meant for (D1-1) or under a non-ignored path such as results/labels_summary/ that stays out of check_secrets.sh's never-tracked list. Point write_results.py at it, fix the 'pinned by a4474ee' sentence and the README licence row so they name a file that exists, and regenerate. If they must stay out, say in README and results.md that these rows can only be checked after running the label steps.",
+   "verified": true,
+   "verdict": "Confirmed. .gitignore:30 ignores results/labels/, and `git log --all -- results/labels/*` is empty, so no commit ever tracked it. a4474ee's stat shows no label file. eval/write_results.py:98 reads labels/acceptance.json, which a fresh clone does not have. docs/results.md:9 says the labels are 'pinned by ... a4474ee', which is false. The README:126 line about committing only counts and window totals does not hold for these summaries. docs/results.md:13-20 (4,928/5,118, 760, 1.38/2.3 km) and the post's 2,599, 4,928 and 3,548 have no committed raw file to check them against. That is a number without a raw file, so severity stays high."
+  },
+  {
+   "kind": "publish",
+   "severity": "high",
+   "lens": "reproduce, provenance, code, publish",
+   "claim": "Local paths are in the tracked tree and in history. The owner's home path (the post worktree under /home/<user>/project/) appears in 4 places in 3 tracked files. Earlier commits also wrote the agent's session scratchpad path (/tmp/claude-<uid>/s/<session id>/scratchpad/...) into the \"out\" field of the committed feature _meta.json files. results/secret_scan.json reports 0 hits because scripts/check_secrets.sh scans only credential shapes, not $HOME paths or host names, so the publish check passes while publish.md's 'grep -rn \"$HOME\" results/ docs/ finds nothing' does not. The journal calls the home path 'fine while private; for trim', but nothing in the ledger tracks it.",
+   "evidence": "`git grep -n /home/<user>`: docs/phase.md:6, docs/journal.md:393, docs/journal.md:607, docs/reviews/D6/review.json:9. `git log --all --oneline -S '/home/<user>'` gives 75c8b02, 635bbd2, fd86932, 5ec263a. `git log --all -G '/tmp/claude-'` finds the scratchpad path in results/features/pardig_daily_meta.json (9875a7c), imerg_final_daily_meta.json (be55a4f, 1be254c) and era5_daily_meta.json (a235f2b); dropped from the tree in e1a7e67 but still in history. `bash scripts/check_secrets.sh` prints 'secret scan clean'; its patterns are credential shapes only (scripts/check_secrets.sh:14).",
+   "action": "Replace the paths with repo-relative or generic wording (e.g. 'the blog worktree' and the post's public URL), or archive journal/phase/reviews per trim.md. Add a $HOME and host-name grep over worktree and history to scripts/check_secrets.sh. List commits 9875a7c, be55a4f, 1be254c, a235f2b, 75c8b02, 635bbd2, fd86932 and 5ec263a for the user's history-rewrite or squash decision before the repo goes public.",
+   "verified": true,
+   "verdict": "Confirmed. `git grep /home/<user>` hits docs/journal.md:393 and :607, docs/phase.md:6 and docs/reviews/D6/review.json:9, so 4 places in 3 files. `git log -S` lists 75c8b02, 635bbd2, fd86932 and 5ec263a. `git log -G '/tmp/claude-' -- results/features` lists 9875a7c, be55a4f, 1be254c and a235f2b, plus e1a7e67 where the path was removed. The PAT in scripts/check_secrets.sh only matches credential shapes and has no $HOME or host check, and running it still prints 'secret scan clean'. The rubric rates a local path in the tree or history as high."
+  },
+  {
+   "kind": "publish",
+   "severity": "medium",
+   "lens": "reproduce, code, publish",
+   "claim": "Git history holds 14 blobs over 5 MB (about 226 MB) and .git is about 218-219 MB, so the README's git clone is heavy. Four of those blobs are superseded versions no longer in the tree (pardig_daily.npz, windows_imerg_*.parquet, era5_daily.npz, windows_era5.parquet older versions), dead weight every clone downloads. The current tree commits 10 files over 5 MB in results/features/. publish.md asks for files over about 5 MB to go to a release asset or dataset that docs/results.md links.",
+   "evidence": "`git rev-list --objects --all | git cat-file --batch-check`: results/features/pardig_utc_daily.npz 36.5 MB, pardig_daily.npz 36.1 MB (plus old 31.4 MB, blob b495acf2), windows_pardig*.parquet 17.4 MB x2, imerg_early_daily.npz 14.2 MB, imerg_final_daily.npz 13.1 MB, windows_imerg_*.parquet 12.1 MB x2 (plus old 9.0 MB, blob 80f45f5d), era5_daily.npz 7.1 MB (plus old 6.1 MB, blob c0ccf3be), windows_era5.parquet 7.0 MB (plus old 6.7 MB, blob 859cce79). `du -sh .git` 219M; `git count-objects -vH` 217.50 MiB.",
+   "action": "Publish results/features/*.npz and windows_*.parquet as a GitHub release asset or dataset tied to the cpu-20261217h tag, with checksums in the *_meta.json files and a fetch step in the README Reproduce block; gitignore the binaries. Drop the superseded blobs in the same history rewrite or squash as the home paths (owner's call). If they stay in git, say why in the README.",
+   "verified": true,
+   "verdict": "Confirmed. `git cat-file --batch-check` shows 14 blobs over 5 MB, all under results/features/. They include superseded versions of pardig_daily.npz (b495acf2, 31.4 MB), windows_imerg_early.parquet (80f45f5d), era5_daily.npz (c0ccf3be) and windows_era5.parquet (859cce79). `du -sh .git` gives 219M and `count-objects` gives 217.50 MiB. publish.md line 16 says files over about 5 MB stay out of history and go to a release asset. The rubric rates a committed large file as medium."
+  },
+  {
+   "kind": "code",
+   "severity": "medium",
+   "lens": "code",
+   "claim": "The repo has no test at all: no tests/ directory, no pytest in requirements, nothing that exercises the pipeline on small data. The research-repo rules require a CPU pipeline test.",
+   "evidence": "`find . -name 'test*'` finds nothing outside .venv/.git. `.venv/bin/python -m pytest --basetemp=.cache/pytest-review` gives 'No module named pytest'. SKILL.md:30 and :59 ('tests/ the pipeline test'); trim.md:18 keeps 'the pipeline test'.",
+   "action": "Add tests/test_pipeline.py. It should build window features from a tiny synthetic daily npz and label parquet, run eval/run_comparison.py --views window on it, and run write_results.py over the output, so smaller data does not crash summaries or figures. Add pytest to a dev requirements file and a Development line to the README.",
+   "verified": true,
+   "verdict": "Confirmed. Searching the tree for '*test*' (skipping .venv and .git) finds nothing, so there is no tests/ directory. Neither requirements.txt nor requirements-probe.txt lists pytest, and the README never mentions tests or a Development step. The research-repo SKILL.md requires a CPU pipeline test: line 3 lists it in the template, line 30 says it 'must pass first', line 59 lists 'tests/ the pipeline test', and line 127 uses it to verify. Medium fits: the missing test does not break any Reproduce command or committed number, but a required part of the repo is absent."
+  },
+  {
+   "kind": "provenance",
+   "severity": "low",
+   "lens": "reproduce, provenance, code",
+   "claim": "The post's COOLR numbers don't match the figure it links. The post says one-day rain told the slide cells from distant cells with AUC 0.92 and from same-block neighbours with 0.78; those are the raw-mm entries. The linked docs/figures/nearby-problem.png plots the own-percentile variant (0.946 and 0.789), and its caption says 0.95 and 0.79 at 1 day. A reader who clicks through sees different numbers.",
+   "evidence": "results/probe/p6_discrimination.json auc: 'acc1d_mm:raw_mm:far_neg' 0.924, 'acc1d_mm:raw_mm:same_tile_neg' 0.778, 'acc1d_mm:pctile_own:far_neg' 0.946, 'acc1d_mm:pctile_own:same_tile_neg' 0.789. figures/make_figures.py:72-73 plots pctile_own; caption/alt text at :302-305 says '0.95 at 1 day ... 0.79 at 1 day'. Post line 145: 'AUC of 0.92 ... only 0.78'.",
+   "action": "Quote the plotted values (0.95 / 0.79) in the post, or name the variant ('in millimetres'), or plot raw_mm in the figure. Keep one variant across post, figure and caption.",
+   "verified": false
+  },
+  {
+   "kind": "code",
+   "severity": "low",
+   "lens": "provenance, publish",
+   "claim": "scripts/check_secrets.sh does less than publish.md requires. Its worktree pass uses git grep, so untracked files are skipped. It has no hf_, JWT or service-account-JSON patterns, it stops scanning history after 500 revisions, and it writes results/secret_scan.json instead of recording the scanned commit in .cache/secret-scan.txt. Meanwhile .cache/ is untracked but not gitignored and holds a 392 MB review clone with its own .git, so a 'git add -A' would stage a second copy of the repo as an embedded repo.",
+   "evidence": "scripts/check_secrets.sh lines 14-21 (PAT, git grep -- . and the git rev-list --all | head -500 loop). `git status --short` shows '?? .cache/'; `git check-ignore .cache` matches nothing; .gitignore lists cache/ but not .cache/. `du -sh .cache` 392M, .cache/review-clone/.git 219M. A manual scan with the wider pattern set over the tree, .cache and all 59 commits found no secrets.",
+   "action": "Scan untracked files with grep -r --exclude-dir=.git,.venv,.cache, add the hf_, eyJ...JWT and \"private_key\"/service_account patterns, drop the head -500 cap, write the scanned commit and hit count to .cache/secret-scan.txt, and add .cache/ to .gitignore.",
+   "verified": false
+  },
+  {
+   "kind": "provenance",
+   "severity": "low",
+   "lens": "provenance",
+   "claim": "For run cpu-20261217f, results/env.tsv records git_dirty=false, but every _meta in results/raw/cpu-20261217f/ records git_dirty=true. So eval/, rain/ or scripts/ changed while the run was going, and the run's row in env.tsv misreports the state of its code. cpu-20261217f is not the headline run, which is h and is consistent.",
+   "evidence": "results/env.tsv row cpu-20261217f has f108336e... with false. All 20 results/raw/cpu-20261217f/*.json have _meta git_dirty true. run_all.sh sets DIRTY once at start, while run_comparison.py:374 checks it again for each process.",
+   "action": "Note in a results/raw/cpu-20261217f/README.md that this run's code changed mid-run, as was done for cpu-20261217. Have run_all.sh check `git status` again at the end and write true to env.tsv if any _meta says dirty.",
+   "verified": false
+  },
+  {
+   "kind": "publish",
+   "severity": "low",
+   "lens": "publish",
+   "claim": "The repo commits results/features/forecast_ifs_ens.npz, which is derived from ECMWF ENS. Its own meta file and the README licence table call that source 'TIGGE terms: research and education only'. The README says derived feature files are redistributed, but nothing shows those terms allow redistributing derived ensemble-mean and exceedance fields.",
+   "evidence": "results/features/forecast_ifs_ens_meta.json has \"licence\": \"TIGGE terms: research and education only\" and source gs://weatherbench2/datasets/ifs_ens. README.md licence table lists 'ECMWF ENS forecasts (WeatherBench2) | TIGGE terms, research and education only' next to 'none of it redistributed except the derived feature files in results/features/'.",
+   "action": "Check the WeatherBench2/ECMWF terms for ifs_ens. If they do not clearly allow redistributing derived fields, leave forecast_ifs_ens.npz out of the repo (rebuild with rain/extract_forecast.py --source ifs_ens, about 23 min). Either way, state the outcome in the licence table.",
+   "verified": false
+  }
+ ],
+ "dropped": 0,
+ "unverified": 0
+}

@@ -1,0 +1,37 @@
+{
+ "product": "pardig_utc",
+ "daily_input": "results/features/pardig_utc_daily.npz",
+ "has_subdaily": true,
+ "features": [
+  "w_acc1d",
+  "w_acc3d",
+  "w_ari7",
+  "w_peak1h",
+  "w_peak3h",
+  "w_total"
+ ],
+ "cells": 2552,
+ "grid": [
+  58,
+  44
+ ],
+ "positive_windows": 24,
+ "negative_windows": 164,
+ "negative_window_len_days": 3,
+ "event_window_len_days": {
+  "1": 3,
+  "2": 6,
+  "3": 6,
+  "4": 4,
+  "5": 1,
+  "8": 1,
+  "10": 1,
+  "11": 1,
+  "12": 1
+ },
+ "negative_rule": "Jun-Sep days in 2021-2025 outside every labelled window, cut into 3-day blocks; remainders dropped",
+ "percentile_base": "Jun-Sep 2016-01-01..2025-12-31, 1220 days per cell",
+ "rows": 479776,
+ "out": "results/features/windows_pardig_utc.parquet",
+ "out_mb": 17.4
+}

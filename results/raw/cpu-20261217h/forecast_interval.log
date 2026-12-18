@@ -1,0 +1,23 @@
+{
+ "windows_scored_by": {
+  "fgn_1d": 6,
+  "fgn_2d": 6,
+  "fgn_3d": 6,
+  "ifs_ens_1d": 6,
+  "ifs_ens_2d": 6,
+  "ifs_ens_3d": 5,
+  "observed": 6
+ },
+ "rule": {
+  "text": "case study unless unweighted and leave-2022-08-08-out both favour WN2 3d",
+  "unweighted_favours_wn2_3d": false,
+  "without_storm_favours_wn2_3d": false,
+  "verdict": "single-storm case study"
+ }
+}
+fgn_3d_minus_ifs_ens_1d 6 -0.025 [-0.177, 0.134] 0.084 -0.033
+fgn_1d_minus_ifs_ens_1d 6 -0.005 [-0.162, 0.166] 0.1 -0.014
+fgn_2d_minus_ifs_ens_2d 6 -0.006 [-0.097, 0.092] 0.104 -0.029
+fgn_3d_minus_ifs_ens_3d 5 0.039 [-0.053, 0.134] 0.113 0.021
+observed_minus_fgn_3d 6 0.117 [0.004, 0.244] 0.037 0.139
+observed_minus_ifs_ens_1d 6 0.092 [-0.012, 0.244] 0.121 0.105
